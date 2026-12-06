@@ -6,7 +6,8 @@
 # Banco recém-criado (docker compose down -v / up). IDs usados vêm do seed:
 # materiais 1-10, serviços 1-5 (METRAGEM) e 6-10 (COMPOSICAO), clientes 1-10.
 # Rode as requisições NA ORDEM: a 02 gera o token e a 17 cria o serviço usado nas 18 a 23.
-# Os blocos 35 a 47 criam os próprios orçamentos de teste, então podem ser repetidos sem reconstruir o banco.
+# Os blocos 35 a 49 criam os próprios orçamentos de teste, então podem ser repetidos sem reconstruir o banco.
+# Os blocos 50 a 57 cobrem equipamentos, despesas fixas e gestão de equipe (vindos do main).
 # Cada bloco informa o status esperado.
 
 ############################################################
@@ -439,3 +440,48 @@ Content-Type: application/json; charset=utf-8
   "altura": 1.2,
   "validadeAte": "2026-12-31"
 }
+
+############################################################
+# EQUIPAMENTOS, DESPESAS FIXAS E GESTÃO DE EQUIPE (vindos do main)
+############################################################
+
+### 50 - Equipamentos cadastrados (200)
+GET {{url}}/equipamentos
+Authorization: Bearer {{token}}
+
+### 51 - Despesas fixas cadastradas (200)
+GET {{url}}/despesas-fixas
+Authorization: Bearer {{token}}
+
+### 52 - Listar todos os funcionários como Admin (200)
+GET {{url}}/funcionarios/todos
+Authorization: Bearer {{tokenAdmin}}
+
+### 53 - Listar todos os funcionários como Funcionário (403)
+GET {{url}}/funcionarios/todos
+Authorization: Bearer {{tokenFuncionario}}
+
+### 54 - Editar funcionário como Admin (200)
+PUT {{url}}/funcionarios/2
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nome": "Carlos Eduardo Lima", "perfil": "FUNCIONARIO", "ativo": true, "custoHora": 18.0 }
+
+### 55 - Editar cliente (200)
+PUT {{url}}/clientes/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "João Pedro Alves", "telefone": "(85) 99111-2233", "email": "joao.alves@email.com", "observacoes": "Atualizado" }
+
+### 56 - Editar serviço (200)
+PUT {{url}}/servicos/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Banner Lona 440g", "tipoCalculo": "METRAGEM", "materialId": 4 }
+
+### 57 - Excluir atividade inexistente (404)
+DELETE {{url}}/atividades/99999
+Authorization: Bearer {{token}}

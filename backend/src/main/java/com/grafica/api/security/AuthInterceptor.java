@@ -16,9 +16,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        // GET /funcionarios é rota pública (alimenta a tela de seleção inicial de login)
+        // Apenas GET /funcionarios (exato) é rota pública (alimenta a tela de seleção inicial de login)
         String uri = request.getRequestURI();
-        if ("GET".equalsIgnoreCase(request.getMethod()) && uri.matches("^/funcionarios(/.*)?$")) {
+        if ("GET".equalsIgnoreCase(request.getMethod()) && uri.matches("^/funcionarios/?$")) {
             return true;
         }
 
@@ -39,8 +39,8 @@ public class AuthInterceptor implements HandlerInterceptor {
             request.setAttribute("funcionarioPerfil", perfil);
 
             // Verificação de autorização por perfil conforme Matriz de Requisitos / docs/perfis-de-acesso.md:
-            // Apenas o perfil 'ADMINISTRADOR' pode gerenciar funcionários (POST/PUT/DELETE /funcionarios)
-            if (uri.matches("^/funcionarios(/.*)?$") && !"GET".equalsIgnoreCase(request.getMethod())) {
+            // Apenas o perfil 'ADMINISTRADOR' pode gerenciar funcionários (GET /funcionarios/todos, POST/PUT/DELETE /funcionarios)
+            if (uri.matches("^/funcionarios(/.*)?$")) {
                 if (!"ADMINISTRADOR".equalsIgnoreCase(perfil)) {
                     throw new ApiException(403, "Acesso negado: seu perfil de usuário não tem permissão para gerenciar funcionários.");
                 }

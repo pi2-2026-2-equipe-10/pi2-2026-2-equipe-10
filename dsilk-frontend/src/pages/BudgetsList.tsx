@@ -2,18 +2,30 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/Button';
-import { orcamentoService, Orcamento } from '../services/orcamentoService';
+import {
+  orcamentoService,
+  Orcamento,
+  StatusOrcamento,
+  STATUS_ORCAMENTO_META,
+  LISTA_STATUS_ORCAMENTO,
+  resolverStatusOrcamento,
+} from '../services/orcamentoService';
 import { getApiErrorMessage } from '../types/api';
-import { RefreshCw, AlertCircle, Calculator, Search } from 'lucide-react';
+import { RefreshCw, AlertCircle, Calculator, Search, CheckCircle, X, Layers } from 'lucide-react';
+import { HelpTooltip } from '../components/HelpTooltip';
+
+type FiltroStatus = 'TODOS' | StatusOrcamento;
 
 export const BudgetsList: React.FC = () => {
   const navigate = useNavigate();
 
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
   const [busca, setBusca] = useState('');
-  const [filtroStatus, setFiltroStatus] = useState<'TODOS' | 'REGISTRADOS' | 'RASCUNHOS'>('TODOS');
+  const [filtroStatus, setFiltroStatus] = useState<FiltroStatus>('TODOS');
   const [loading, setLoading] = useState(true);
+  const [atualizandoStatusId, setAtualizandoStatusId] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [sucesso, setSucesso] = useState<string | null>(null);
 
   const carregarOrcamentos = async () => {
     try {
@@ -32,6 +44,43 @@ export const BudgetsList: React.FC = () => {
     carregarOrcamentos();
   }, []);
 
+  const handleAlterarStatus = async (orc: Orcamento, novoStatus: StatusOrcamento) => {
+    const statusAtual = resolverStatusOrcamento(orc);
+    if (statusAtual === novoStatus) return;
+
+    try {
+      setAtualizandoStatusId(orc.id);
+      setErro(null);
+      setSucesso(null);
+      const atualizado = await orcamentoService.atualizarStatus(orc.id, novoStatus);
+      setOrcamentos((prev) =>
+        prev.map((item) =>
+          item.id === orc.id
+            ? {
+                ...item,
+                ...atualizado,
+                status: atualizado.status || novoStatus,
+                rascunho: novoStatus === 'RASCUNHO',
+              }
+            : item
+        )
+      );
+      setSucesso(
+        `Status do orçamento #${orc.id} atualizado para "${STATUS_ORCAMENTO_META[novoStatus].rotulo}".`
+      );
+      setTimeout(() => setSucesso(null), 3500);
+    } catch (error) {
+      setErro(
+        getApiErrorMessage(
+          error,
+          'Não foi possível atualizar o status do orçamento. Verifique se o endpoint PATCH /orcamentos/:id/status está ativo na API.'
+        )
+      );
+    } finally {
+      setAtualizandoStatusId(null);
+    }
+  };
+
   const formatarData = (dataStr: string) => {
     try {
       const d = new Date(dataStr);
@@ -41,19 +90,21 @@ export const BudgetsList: React.FC = () => {
     }
   };
 
+  const contarPorStatus = (st: StatusOrcamento) =>
+    orcamentos.filter((o) => resolverStatusOrcamento(o) === st).length;
+
   const termo = busca.trim().toLowerCase();
   const orcamentosFiltrados = orcamentos.filter((orc) => {
-    if (filtroStatus === 'REGISTRADOS' && orc.rascunho) return false;
-    if (filtroStatus === 'RASCUNHOS' && !orc.rascunho) return false;
+    const st = resolverStatusOrcamento(orc);
+    if (filtroStatus !== 'TODOS' && st !== filtroStatus) return false;
     if (!termo) return true;
     const idMatch = String(orc.id).includes(termo.replace('#', ''));
+    const numMatch = orc.numero?.toLowerCase().includes(termo);
     const cliMatch = orc.cliente?.nome?.toLowerCase().includes(termo);
     const srvMatch = orc.servico?.nome?.toLowerCase().includes(termo);
-    return Boolean(idMatch || cliMatch || srvMatch);
+    const itensMatch = (orc.itens || []).some((i) => i.descricao?.toLowerCase().includes(termo));
+    return Boolean(idMatch || numMatch || cliMatch || srvMatch || itensMatch);
   });
-
-  const qtdRegistrados = orcamentos.filter((o) => !o.rascunho).length;
-  const qtdRascunhos = orcamentos.filter((o) => o.rascunho).length;
 
   return (
     <DashboardLayout activeMenu="Orçamentos">
@@ -68,25 +119,42 @@ export const BudgetsList: React.FC = () => {
         }}
       >
         <div>
-          <div className="category-breadcrumb">PROPOSTAS</div>
-          <h1 className="page-main-title">Orçamentos</h1>
+          <div className="category-breadcrumb">PROPOSTAS & PRODUÇÃO</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h1 className="page-main-title">Orçamentos</h1>
+            <HelpTooltip
+              titulo="Fluxo de Status dos Orçamentos"
+              descricao="Cada orçamento pode avançar pelas etapas comerciais e de produção diretamente na tabela. Propostas Aprovadas, Em Produção e Finalizadas compõem o faturamento confirmado na Visão Geral."
+              formula="Rascunho → Aguardando → Aprovado → Em Produção → Finalizado (ou Cancelado)"
+              exemplo="Quando o cliente aprovar a proposta, altere o status para 'Aprovado' ou 'Em Produção' no seletor da linha."
+            />
+          </div>
           <p className="page-main-subtitle">
-            Consulte orçamentos gerados, filtre por status, finalize rascunhos e emita novas propostas.
+            Consulte propostas, acompanhe o fluxo comercial/produção por status, finalize rascunhos e emita novos orçamentos.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <button 
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <button
             type="button"
-            className="btn-outline-figma" 
+            className="btn-outline-figma"
             onClick={carregarOrcamentos}
             disabled={loading}
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
             Atualizar
           </button>
-          <button 
+          <button
             type="button"
-            className="btn-dark" 
+            className="btn-outline-figma"
+            onClick={() => navigate('/budgets/new?modo=completo')}
+            style={{ borderColor: '#0284C7', color: '#0284C7' }}
+          >
+            <Layers size={15} />
+            Proposta 4 Blocos
+          </button>
+          <button
+            type="button"
+            className="btn-dark"
             onClick={() => navigate('/budgets/new')}
           >
             + Novo Orçamento
@@ -94,7 +162,7 @@ export const BudgetsList: React.FC = () => {
         </div>
       </div>
 
-      {/* Barra de Busca e Filtros de Status */}
+      {/* Barra de Busca e Filtros de Status Comerciais / Produção */}
       {!loading && orcamentos.length > 0 && (
         <div
           style={{
@@ -106,38 +174,46 @@ export const BudgetsList: React.FC = () => {
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => setFiltroStatus('TODOS')}
               className={filtroStatus === 'TODOS' ? 'btn-dark' : 'btn-outline-figma'}
-              style={{ fontSize: '0.8rem', padding: '0.45rem 0.85rem' }}
+              style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem' }}
             >
               Todos ({orcamentos.length})
             </button>
-            <button
-              type="button"
-              onClick={() => setFiltroStatus('REGISTRADOS')}
-              className={filtroStatus === 'REGISTRADOS' ? 'btn-dark' : 'btn-outline-figma'}
-              style={{ fontSize: '0.8rem', padding: '0.45rem 0.85rem' }}
-            >
-              Registrados ({qtdRegistrados})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFiltroStatus('RASCUNHOS')}
-              className={filtroStatus === 'RASCUNHOS' ? 'btn-dark' : 'btn-outline-figma'}
-              style={{ fontSize: '0.8rem', padding: '0.45rem 0.85rem' }}
-            >
-              Rascunhos ({qtdRascunhos})
-            </button>
+            {LISTA_STATUS_ORCAMENTO.map((st) => {
+              const meta = STATUS_ORCAMENTO_META[st];
+              const qtd = contarPorStatus(st);
+              const ativo = filtroStatus === st;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setFiltroStatus(st)}
+                  className={ativo ? 'btn-dark' : 'btn-outline-figma'}
+                  style={{
+                    fontSize: '0.78rem',
+                    padding: '0.4rem 0.78rem',
+                    ...(ativo
+                      ? {}
+                      : {
+                          borderColor: qtd > 0 ? meta.corBorda : '#E2E8F0',
+                        }),
+                  }}
+                >
+                  {meta.rotulo} ({qtd})
+                </button>
+              );
+            })}
           </div>
 
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <Search size={16} color="#94A3B8" style={{ position: 'absolute', left: '0.75rem' }} />
             <input
               type="text"
-              placeholder="Buscar por #ID, cliente ou serviço..."
+              placeholder="Buscar por #ID, nº, cliente ou item..."
               className="header-search"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
@@ -151,37 +227,69 @@ export const BudgetsList: React.FC = () => {
         </div>
       )}
 
+      {sucesso && (
+        <div
+          style={{
+            backgroundColor: '#dcfce7',
+            color: '#15803d',
+            padding: '0.85rem 1.15rem',
+            borderRadius: '8px',
+            marginBottom: '1.15rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            border: '1px solid #bbf7d0',
+            fontWeight: 600,
+            fontSize: '0.875rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <CheckCircle size={18} />
+            <span>{sucesso}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Fechar aviso"
+            onClick={() => setSucesso(null)}
+            style={{ background: 'none', border: 'none', color: '#15803d', cursor: 'pointer' }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       {erro && (
-        <div 
+        <div
           style={{
             backgroundColor: '#fee2e2',
             color: '#b91c1c',
             padding: '1rem',
             borderRadius: '8px',
-            marginBottom: '1.5rem',
+            marginBottom: '1.25rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: '0.75rem',
             border: '1px solid #fca5a5',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <AlertCircle size={20} />
+            <AlertCircle size={20} style={{ flexShrink: 0 }} />
             <span>{erro}</span>
           </div>
           <button
             type="button"
-            onClick={carregarOrcamentos}
+            onClick={() => setErro(null)}
             style={{
               background: 'none',
               border: 'none',
               color: '#b91c1c',
-              textDecoration: 'underline',
-              fontWeight: 600,
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
             }}
           >
-            Tentar novamente
+            <X size={18} />
           </button>
         </div>
       )}
@@ -232,91 +340,151 @@ export const BudgetsList: React.FC = () => {
             <table className="dashboard-table">
               <thead>
                 <tr>
-                  <th># ID</th>
+                  <th># ID / Nº</th>
                   <th>Cliente</th>
-                  <th>Serviço</th>
+                  <th>Serviço / Itens</th>
                   <th>Dimensões</th>
-                  <th>Custo Total</th>
-                  <th>Status</th>
+                  <th>Valor Total</th>
+                  <th>Status Comercial / Produção</th>
                   <th>Data</th>
                   <th style={{ textAlign: 'right' }}>Ações</th>
                 </tr>
               </thead>
               <tbody>
-                {orcamentosFiltrados.map((orc) => (
-                  <tr key={orc.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--text-light)' }}>#{orc.id}</td>
-                    <td>
-                      {orc.cliente ? (
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{orc.cliente.nome}</div>
-                          {orc.cliente.telefone && (
-                            <div style={{ fontSize: '0.75rem', color: 'var(--text-light)' }}>{orc.cliente.telefone}</div>
-                          )}
-                        </div>
-                      ) : (
-                        <span style={{ color: 'var(--text-light)', fontStyle: 'italic', fontSize: '0.85rem' }}>Não informado</span>
-                      )}
-                    </td>
-                    <td>
-                      {orc.servico ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <span>{orc.servico.nome}</span>
-                          <span className={`badge ${orc.servico.tipoCalculo === 'METRAGEM' ? 'badge-cyan' : 'badge-magenta'}`} style={{ fontSize: '0.65rem' }}>
-                            {orc.servico.tipoCalculo === 'METRAGEM' ? 'm²' : 'comp'}
+                {orcamentosFiltrados.map((orc) => {
+                  const statusAtual = resolverStatusOrcamento(orc);
+                  const metaStatus = STATUS_ORCAMENTO_META[statusAtual];
+                  const qtdItens = orc.itens?.length || 0;
+                  const atualizandoLinha = atualizandoStatusId === orc.id;
+
+                  return (
+                    <tr key={orc.id}>
+                      <td style={{ fontWeight: 600, color: 'var(--text-light)' }}>
+                        <div>#{orc.id}</div>
+                        {orc.numero && (
+                          <div style={{ fontSize: '0.72rem', color: '#0284C7', fontWeight: 700 }}>
+                            Nº {orc.numero}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        {orc.cliente ? (
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{orc.cliente.nome}</div>
+                            {orc.cliente.telefone && (
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-light)' }}>{orc.cliente.telefone}</div>
+                            )}
+                          </div>
+                        ) : (
+                          <span style={{ color: 'var(--text-light)', fontStyle: 'italic', fontSize: '0.85rem' }}>
+                            Não informado
                           </span>
-                        </div>
-                      ) : (
-                        <span style={{ color: 'var(--text-light)', fontStyle: 'italic' }}>Não definido</span>
-                      )}
-                    </td>
-                    <td>
-                      {orc.largura && orc.altura ? (
-                        <span style={{ fontSize: '0.85rem' }}>
-                          {orc.largura}m × {orc.altura}m <small style={{ color: 'var(--text-light)' }}>({(orc.largura * orc.altura).toFixed(2)}m²)</small>
-                        </span>
-                      ) : (
-                        <span style={{ color: 'var(--text-light)', fontSize: '0.85rem' }}>—</span>
-                      )}
-                    </td>
-                    <td>
-                      {orc.custoTotal != null ? (
-                        <span style={{ fontWeight: 700, color: '#16a34a' }}>
-                          {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(orc.custoTotal)}
-                        </span>
-                      ) : (
-                        <span style={{ color: 'var(--text-light)', fontSize: '0.85rem', fontStyle: 'italic' }}>Pendente</span>
-                      )}
-                    </td>
-                    <td>
-                      {orc.rascunho ? (
-                        <span className="badge badge-draft">Rascunho</span>
-                      ) : (
-                        <span className="badge badge-success">Registrado</span>
-                      )}
-                    </td>
-                    <td style={{ fontSize: '0.85rem', color: 'var(--text-light)' }}>
-                      {formatarData(orc.criadoEm)}
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: 'var(--dsilk-cyan)',
-                          fontSize: '0.875rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          textDecoration: 'underline',
-                        }}
-                      >
-                        {orc.rascunho ? 'Concluir' : 'Editar'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        )}
+                      </td>
+                      <td>
+                        {qtdItens > 1 ? (
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <span style={{ fontWeight: 600 }}>{orc.itens![0].descricao}</span>
+                              <span className="badge badge-cyan" style={{ fontSize: '0.68rem' }}>
+                                {qtdItens} itens
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '0.74rem', color: 'var(--text-light)' }}>
+                              + {qtdItens - 1} {qtdItens - 1 === 1 ? 'outro item' : 'outros itens'}
+                            </div>
+                          </div>
+                        ) : orc.servico ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <span>{orc.servico.nome}</span>
+                            <span
+                              className={`badge ${orc.servico.tipoCalculo === 'METRAGEM' ? 'badge-cyan' : 'badge-magenta'}`}
+                              style={{ fontSize: '0.65rem' }}
+                            >
+                              {orc.servico.tipoCalculo === 'METRAGEM' ? 'm²' : 'comp'}
+                            </span>
+                          </div>
+                        ) : qtdItens === 1 ? (
+                          <span>{orc.itens![0].descricao}</span>
+                        ) : (
+                          <span style={{ color: 'var(--text-light)', fontStyle: 'italic' }}>Não definido</span>
+                        )}
+                      </td>
+                      <td>
+                        {orc.largura && orc.altura ? (
+                          <span style={{ fontSize: '0.85rem' }}>
+                            {orc.largura}m × {orc.altura}m{' '}
+                            <small style={{ color: 'var(--text-light)' }}>
+                              ({(orc.largura * orc.altura).toFixed(2)}m²)
+                            </small>
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--text-light)', fontSize: '0.85rem' }}>—</span>
+                        )}
+                      </td>
+                      <td>
+                        {orc.custoTotal != null ? (
+                          <span style={{ fontWeight: 700, color: '#16a34a' }}>
+                            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(orc.custoTotal)}
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--text-light)', fontSize: '0.85rem', fontStyle: 'italic' }}>
+                            Pendente
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Alterar status do orçamento #${orc.id}`}
+                          value={statusAtual}
+                          disabled={atualizandoLinha}
+                          onChange={(e) => handleAlterarStatus(orc, e.target.value as StatusOrcamento)}
+                          style={{
+                            padding: '0.3rem 0.6rem',
+                            borderRadius: '999px',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            cursor: atualizandoLinha ? 'wait' : 'pointer',
+                            backgroundColor: metaStatus.corFundo,
+                            color: metaStatus.corTexto,
+                            border: `1px solid ${metaStatus.corBorda}`,
+                            outline: 'none',
+                          }}
+                        >
+                          {LISTA_STATUS_ORCAMENTO.map((st) => (
+                            <option
+                              key={st}
+                              value={st}
+                              style={{ backgroundColor: '#FFFFFF', color: '#0F172A', fontWeight: 500 }}
+                            >
+                              {STATUS_ORCAMENTO_META[st].rotulo}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td style={{ fontSize: '0.85rem', color: 'var(--text-light)' }}>
+                        {formatarData(orc.criadoEm)}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--dsilk-cyan)',
+                            fontSize: '0.875rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          {statusAtual === 'RASCUNHO' ? 'Concluir' : 'Editar'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
