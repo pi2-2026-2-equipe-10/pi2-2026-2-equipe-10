@@ -1116,6 +1116,144 @@
   gap: 1rem;
 }
 
+/* Ícone de Dúvida e Popover Explicativo de Cálculo (HelpTooltip) */
+.help-tooltip-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.help-tooltip-trigger {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid #CBD5E1;
+  background-color: #F8FAFC;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.help-tooltip-trigger:hover,
+.help-tooltip-trigger.is-open {
+  border-color: #009FE3;
+  background-color: #E0F2FE;
+  color: #0284C7;
+  box-shadow: 0 0 0 3px rgba(0, 159, 227, 0.14);
+}
+
+.help-tooltip-trigger-dark {
+  border-color: #3F3F46;
+  background-color: #27272A;
+  color: #94A3B8;
+}
+
+.help-tooltip-trigger-dark:hover,
+.help-tooltip-trigger-dark.is-open {
+  border-color: #38BDF8;
+  background-color: rgba(56, 189, 248, 0.16);
+  color: #38BDF8;
+}
+
+.help-tooltip-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  width: 320px;
+  max-width: calc(100vw - 2rem);
+  background-color: #FFFFFF;
+  color: #0F172A;
+  border: 1px solid #BAE6FD;
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  box-shadow: 0 14px 32px -6px rgba(15, 23, 42, 0.22);
+  z-index: 1200;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.help-tooltip-align-left {
+  left: 0;
+}
+
+.help-tooltip-align-right {
+  right: 0;
+}
+
+.help-tooltip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.84rem;
+  color: #0F172A;
+}
+
+.help-tooltip-close {
+  border: none;
+  background: transparent;
+  color: #94A3B8;
+  cursor: pointer;
+  padding: 0.15rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+}
+
+.help-tooltip-close:hover {
+  background-color: #F1F5F9;
+  color: #334155;
+}
+
+.help-tooltip-desc {
+  margin: 0 0 0.65rem 0;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.help-tooltip-formula {
+  background-color: #F0F9FF;
+  border: 1px solid #BAE6FD;
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  margin-bottom: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.help-tooltip-formula span {
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #0369A1;
+  letter-spacing: 0.06em;
+}
+
+.help-tooltip-formula code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #0F172A;
+  word-break: break-word;
+}
+
+.help-tooltip-example {
+  font-size: 0.76rem;
+  color: #334155;
+  background-color: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+}
+
 /* Responsividade */
 @media (max-width: 1024px) {
   .overview-bottom-grid,
@@ -1220,6 +1358,16 @@
   .cost-row-total {
     text-align: left;
     padding-bottom: 0;
+  }
+
+  .help-tooltip-popover {
+    position: fixed;
+    left: 1rem !important;
+    right: 1rem !important;
+    top: auto;
+    bottom: 1rem;
+    width: auto;
+    max-width: none;
   }
 
   .toggle-group {

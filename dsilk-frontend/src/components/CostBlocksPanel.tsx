@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
+import { HelpTooltip } from './HelpTooltip';
 
 export interface LinhaCustoUI extends CustoInternoOrcamento {
   uid: string;
@@ -220,6 +221,12 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
               <h3 className="step-title">Planilha Interna de Custos (4 Blocos Dsilk)</h3>
+              <HelpTooltip
+                titulo="Como funciona a Planilha em 4 Blocos"
+                descricao="Modelo real de precificação interna da Dsilk. Soma todos os custos diretos da produção e aplica a margem líquida desejada. Esses valores são sigilosos e nunca aparecem na proposta enviada ao cliente."
+                formula="Valor Final = Materiais + Pessoal + (Equipamentos + Desp. Fixas) + (Margem Base − Desconto)"
+                exemplo="R$ 450,00 (Mat.) + R$ 160,00 (Pess.) + R$ 59,00 (Equip./Fixas) + R$ 1.300,00 (Margem Líq.) = R$ 1.969,00"
+              />
               <span
                 style={{
                   fontSize: '0.68rem',
@@ -266,6 +273,12 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Package size={16} color="#0284C7" />
                 <strong>Bloco 1 — Materiais e Insumos</strong>
+                <HelpTooltip
+                  titulo="Cálculo do Bloco 1 (Materiais)"
+                  descricao="Multiplica a quantidade utilizada de cada chapa, vinil, tinta ou insumo pelo seu valor unitário. Você pode escolher do catálogo ou ajustar o valor manualmente para este projeto."
+                  formula="Subtotal = Quantidade × Valor Unitário"
+                  exemplo="10 m² de Acrílico 3mm × R$ 45,00 = R$ 450,00"
+                />
                 <span className="cost-block-subtotal">{formatarMoeda(resumo.totalMaterial)}</span>
               </div>
               <button
@@ -377,6 +390,12 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Users size={16} color="#7C3AED" />
                 <strong>Bloco 2 — Pessoal (Mão de Obra)</strong>
+                <HelpTooltip
+                  titulo="Cálculo do Bloco 2 (Pessoal)"
+                  descricao="Calcula o custo da equipe envolvida na arte, produção e instalação multiplicando as horas estimadas de cada colaborador pelo seu valor/hora cadastrado."
+                  formula="Subtotal = Horas Trabalhadas × Valor/Hora (R$/h)"
+                  exemplo="8 horas × R$ 20,00/h = R$ 160,00"
+                />
                 <span className="cost-block-subtotal">{formatarMoeda(resumo.totalPessoal)}</span>
               </div>
               <button
@@ -487,6 +506,12 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <Wrench size={16} color="#D97706" />
                 <strong>Bloco 3 — Equipamentos e Despesas Fixas</strong>
+                <HelpTooltip
+                  titulo="Cálculo do Bloco 3 (Equipamentos + Fixas)"
+                  descricao="Soma o custo por hora de uso das máquinas (Plotters, Router, Laser, Computadores, etc.) com o rateio por hora das despesas fixas da gráfica (Energia, Água, Aluguel, Contador, Impostos e Telefone)."
+                  formula="Bloco 3 = Σ (Horas Máquina × R$/h) + Σ (Horas Produção × Rateio Fixo/h)"
+                  exemplo="Computadores (3h × R$ 10) + 6 Desp. Fixas (1h = R$ 29) = R$ 59,00"
+                />
                 <span className="cost-block-subtotal">{formatarMoeda(resumo.totalEquipamentosFixas)}</span>
               </div>
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
@@ -723,6 +748,12 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Percent size={16} color="#16A34A" />
                 <strong>Bloco 4 — Margem Base e Desconto / Dedução</strong>
+                <HelpTooltip
+                  titulo="Cálculo do Bloco 4 (Margem e Desconto)"
+                  descricao="Permite definir a margem de lucro desejada e simular descontos comerciais na negociação sem perder a visão do custo direto real da gráfica."
+                  formula="Margem Líquida = Margem Base − Desconto  |  Valor Final = Custo Direto + Margem Líquida"
+                  exemplo="Margem R$ 1.500,00 − Desconto R$ 200,00 = R$ 1.300,00 de Margem Líquida"
+                />
               </div>
               <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
                 {api4BlocosAtiva ? 'Cálculo sincronizado via API' : 'Cálculo em tempo real (contrato Issue #99)'}

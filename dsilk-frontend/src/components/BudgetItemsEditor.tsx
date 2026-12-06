@@ -2,6 +2,7 @@ import React from 'react';
 import { Servico } from '../services/servicoService';
 import { ItemOrcamento, arredondarCentavos } from '../services/orcamentoService';
 import { Plus, Trash2, Layers } from 'lucide-react';
+import { HelpTooltip } from './HelpTooltip';
 
 export interface ItemOrcamentoUI extends ItemOrcamento {
   uid: string;
@@ -85,7 +86,15 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
         <div className="step-header" style={{ marginBottom: 0 }}>
           <div className="step-number-badge">1</div>
           <div>
-            <h3 className="step-title">Itens / Módulos da Proposta Comercial</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <h3 className="step-title">Itens / Módulos da Proposta Comercial</h3>
+              <HelpTooltip
+                titulo="Cálculo de Múltiplos Itens"
+                descricao="Cada item ou módulo da proposta calcula seu subtotal automaticamente multiplicando Quantidade × Valor Unitário. O valor final enviado ao cliente é a soma dos subtotais de todos os itens."
+                formula="Subtotal do Item = Quantidade × Valor Unitário  |  Total = Σ Subtotais"
+                exemplo="Item 1 (1 × R$ 2.500) + Item 2 (2 × R$ 420) = R$ 3.340,00"
+              />
+            </div>
             <p className="step-subtitle">
               Adicione quantos itens ou módulos desejar (modelo BOB'S Crateús / Casa do Açaí)
             </p>

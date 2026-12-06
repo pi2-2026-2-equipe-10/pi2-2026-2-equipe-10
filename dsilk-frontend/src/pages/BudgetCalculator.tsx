@@ -24,6 +24,7 @@ import {
 } from '../services/recursosService';
 import { CostBlocksPanel, LinhaCustoUI } from '../components/CostBlocksPanel';
 import { BudgetItemsEditor, ItemOrcamentoUI } from '../components/BudgetItemsEditor';
+import { HelpTooltip } from '../components/HelpTooltip';
 import { getApiErrorMessage } from '../types/api';
 import {
   AlertCircle,
@@ -727,7 +728,7 @@ export const BudgetCalculator: React.FC = () => {
       </div>
 
       {/* Alternador de Modo: Rápido vs Proposta Completa (4 Blocos / Múltiplos Itens) */}
-      <div className="toggle-group" style={{ marginBottom: '1.35rem' }}>
+      <div className="toggle-group" style={{ marginBottom: '1.35rem', alignItems: 'center' }}>
         <button
           type="button"
           className={`toggle-pill ${modoCalculadora === 'RAPIDO' ? 'active' : ''}`}
@@ -749,6 +750,12 @@ export const BudgetCalculator: React.FC = () => {
           <FileSpreadsheet size={15} />
           Proposta Completa (Múltiplos Itens + 4 Blocos)
         </button>
+        <HelpTooltip
+          titulo="Quando usar Modo Rápido ou Proposta Completa?"
+          descricao="Use o Modo Rápido para calcular um único serviço do catálogo por m² ou ficha técnica. Use a Proposta Completa para orçamentos com vários itens/módulos e composição interna de custos em 4 blocos."
+          formula="Modo Rápido: 1 serviço automático  |  Completo: Múltiplos Itens + Planilha 4 Blocos"
+          exemplo="Banner avulso → Modo Rápido. Fachada completa com ACM + adesivos + instalação → Proposta Completa."
+        />
       </div>
 
       {sucesso && (
@@ -947,11 +954,28 @@ export const BudgetCalculator: React.FC = () => {
                     <div className="step-header" style={{ marginBottom: 0 }}>
                       <div className="step-number-badge">2</div>
                       <div>
-                        <h3 className="step-title">
-                          {servicoSelecionado?.tipoCalculo === 'METRAGEM'
-                            ? 'Informe as Dimensões em Metros'
-                            : 'Ficha Técnica da Composição'}
-                        </h3>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <h3 className="step-title">
+                            {servicoSelecionado?.tipoCalculo === 'METRAGEM'
+                              ? 'Informe as Dimensões em Metros'
+                              : 'Ficha Técnica da Composição'}
+                          </h3>
+                          {servicoSelecionado?.tipoCalculo === 'METRAGEM' ? (
+                            <HelpTooltip
+                              titulo="Como funciona o Cálculo por Metragem (m²)"
+                              descricao="Multiplica a largura pela altura (em metros) para encontrar a área total em m², e multiplica essa área pelo custo por m² do material vinculado ao serviço."
+                              formula="Custo Total = Largura (m) × Altura (m) × Custo do Material (R$/m²)"
+                              exemplo="2,0m × 1,5m = 3,00 m² × R$ 18,00/m² = R$ 54,00"
+                            />
+                          ) : (
+                            <HelpTooltip
+                              titulo="Como funciona o Cálculo por Composição"
+                              descricao="Soma o custo de cada insumo configurado na ficha técnica do serviço (quantidade × custo unitário) com o valor do tempo de operação/mão de obra."
+                              formula="Custo Total = Σ (Qtd. Insumo × Custo Unit.) + (Horas Operação × R$/h)"
+                              exemplo="Insumos R$ 17,00 + Operação (0,7h × R$ 38/h = R$ 26,60) = R$ 43,60"
+                            />
+                          )}
+                        </div>
                         <p className="step-subtitle">
                           {servicoSelecionado?.tipoCalculo === 'METRAGEM'
                             ? 'O custo é calculado automaticamente multiplicando Largura × Altura × Custo do Material por m².'
@@ -1355,7 +1379,16 @@ export const BudgetCalculator: React.FC = () => {
           {/* Coluna Direita: Resumo em Tempo Real e Ações */}
           <div style={{ position: 'sticky', top: '1.5rem' }}>
             <div className="proposal-summary-card">
-              <div className="proposal-summary-tag">RESUMO DO ORÇAMENTO</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+                <div className="proposal-summary-tag" style={{ marginBottom: 0 }}>RESUMO DO ORÇAMENTO</div>
+                <HelpTooltip
+                  titulo="Como o Valor Total é composto"
+                  descricao="No Modo Rápido, o valor vem do cálculo automático do serviço (m² ou composição). Na Proposta Completa, exibe a soma dos itens comerciais (ou o Valor Final da Planilha de 4 Blocos quando ainda não há itens)."
+                  formula="Proposta = Σ Itens Comerciais  (Custos internos ficam ocultos ao cliente)"
+                  alinhamento="right"
+                  temaEscuro
+                />
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
                 <h2 className="proposal-summary-title" style={{ margin: 0 }}>
                   {numeroProposta.trim()

@@ -12,6 +12,7 @@ import {
 } from '../services/orcamentoService';
 import { getApiErrorMessage } from '../types/api';
 import { RefreshCw, AlertCircle, Calculator, Search, CheckCircle, X, Layers } from 'lucide-react';
+import { HelpTooltip } from '../components/HelpTooltip';
 
 type FiltroStatus = 'TODOS' | StatusOrcamento;
 
@@ -119,7 +120,15 @@ export const BudgetsList: React.FC = () => {
       >
         <div>
           <div className="category-breadcrumb">PROPOSTAS & PRODUÇÃO</div>
-          <h1 className="page-main-title">Orçamentos</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h1 className="page-main-title">Orçamentos</h1>
+            <HelpTooltip
+              titulo="Fluxo de Status dos Orçamentos"
+              descricao="Cada orçamento pode avançar pelas etapas comerciais e de produção diretamente na tabela. Propostas Aprovadas, Em Produção e Finalizadas compõem o faturamento confirmado na Visão Geral."
+              formula="Rascunho → Aguardando → Aprovado → Em Produção → Finalizado (ou Cancelado)"
+              exemplo="Quando o cliente aprovar a proposta, altere o status para 'Aprovado' ou 'Em Produção' no seletor da linha."
+            />
+          </div>
           <p className="page-main-subtitle">
             Consulte propostas, acompanhe o fluxo comercial/produção por status, finalize rascunhos e emita novos orçamentos.
           </p>
