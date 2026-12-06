@@ -979,6 +979,143 @@
   align-items: end;
 }
 
+/* Planilha Interna de Custos (4 Blocos Dsilk) e Múltiplos Itens (Issue #100) */
+.cost-block-section {
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  background-color: #FFFFFF;
+}
+
+.cost-block-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+  font-size: 0.9rem;
+  color: #0F172A;
+}
+
+.cost-block-subtotal {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0369A1;
+  background-color: #E0F2FE;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+}
+
+.cost-block-empty {
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  border: 1px dashed #CBD5E1;
+  background-color: #F8FAFC;
+  font-size: 0.82rem;
+  color: #64748B;
+}
+
+.cost-block-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cost-block-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1.35fr 0.65fr 0.85fr 0.85fr auto;
+  gap: 0.6rem;
+  align-items: end;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background-color: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+
+.cost-field-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 0.25rem;
+}
+
+.cost-row-total {
+  text-align: right;
+  font-size: 0.86rem;
+  color: #0F172A;
+  padding-bottom: 0.35rem;
+}
+
+.cost-remove-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid #FECACA;
+  background-color: #FEF2F2;
+  color: #DC2626;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
+}
+
+.cost-remove-btn:hover {
+  background-color: #FEE2E2;
+}
+
+.four-blocks-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.65rem;
+  align-items: stretch;
+}
+
+.four-blocks-summary-strip > div {
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+}
+
+.four-blocks-summary-strip span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #64748B;
+  text-transform: uppercase;
+}
+
+.four-blocks-summary-strip strong {
+  font-size: 0.92rem;
+  color: #0F172A;
+}
+
+.proposal-item-grid-top {
+  display: grid;
+  grid-template-columns: 0.6fr 1.2fr 2fr;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.proposal-item-grid-bottom {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.65rem;
+}
+
+.commercial-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
 /* Responsividade */
 @media (max-width: 1024px) {
   .overview-bottom-grid,
@@ -1071,8 +1208,18 @@
   }
 
   .services-form-grid,
-  .dimensions-input-grid {
+  .dimensions-input-grid,
+  .cost-block-row,
+  .four-blocks-summary-strip,
+  .proposal-item-grid-top,
+  .proposal-item-grid-bottom,
+  .commercial-two-col {
     grid-template-columns: 1fr;
+  }
+
+  .cost-row-total {
+    text-align: left;
+    padding-bottom: 0;
   }
 
   .toggle-group {

@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { orcamentoService, Orcamento } from '../services/orcamentoService';
+import {
+  orcamentoService,
+  Orcamento,
+  STATUS_ORCAMENTO_META,
+  resolverStatusOrcamento,
+} from '../services/orcamentoService';
 import { planejamentoService, DiaPlanejamento } from '../services/planejamentoService';
 import { getApiErrorMessage } from '../types/api';
 import { 
@@ -48,15 +53,38 @@ export const Overview: React.FC = () => {
 
   const hojeStr = new Date().toISOString().split('T')[0];
 
-  // Métricas reais derivadas do backend
-  const orcamentosEmAberto = orcamentos.filter((o) => o.rascunho).length;
-  const orcamentosRegistrados = orcamentos.filter((o) => !o.rascunho).length;
-  const faturamentoEstimado = orcamentos
-    .filter((o) => !o.rascunho && o.custoTotal != null)
+  // Métricas reais derivadas do backend considerando o fluxo completo de status (Issue #100)
+  const orcamentosRascunho = orcamentos.filter((o) => resolverStatusOrcamento(o) === 'RASCUNHO');
+  const orcamentosAguardando = orcamentos.filter((o) => resolverStatusOrcamento(o) === 'AGUARDANDO');
+  const orcamentosEmProducao = orcamentos.filter((o) => resolverStatusOrcamento(o) === 'EM_PRODUCAO');
+  const orcamentosAprovadosOuFinalizados = orcamentos.filter((o) => {
+    const st = resolverStatusOrcamento(o);
+    return st === 'APROVADO' || st === 'FINALIZADO';
+  });
+  const orcamentosFinalizados = orcamentos.filter((o) => resolverStatusOrcamento(o) === 'FINALIZADO');
+  const orcamentosEmAberto = orcamentosRascunho.length + orcamentosAguardando.length;
+
+  const faturamentoConfirmado = orcamentos
+    .filter((o) => {
+      const st = resolverStatusOrcamento(o);
+      return (st === 'APROVADO' || st === 'EM_PRODUCAO' || st === 'FINALIZADO') && o.custoTotal != null;
+    })
     .reduce((acc, o) => acc + (o.custoTotal || 0), 0);
 
-  const valorEmRascunhos = orcamentos
-    .filter((o) => o.rascunho && o.custoTotal != null)
+  const faturamentoRegistradoTotal = orcamentos
+    .filter((o) => {
+      const st = resolverStatusOrcamento(o);
+      return st !== 'RASCUNHO' && st !== 'CANCELADO' && o.custoTotal != null;
+    })
+    .reduce((acc, o) => acc + (o.custoTotal || 0), 0);
+
+  const faturamentoPrincipal = faturamentoConfirmado > 0 ? faturamentoConfirmado : faturamentoRegistradoTotal;
+
+  const valorEmNegociacao = orcamentos
+    .filter((o) => {
+      const st = resolverStatusOrcamento(o);
+      return (st === 'RASCUNHO' || st === 'AGUARDANDO') && o.custoTotal != null;
+    })
     .reduce((acc, o) => acc + (o.custoTotal || 0), 0);
 
   const totalAtividadesSemana = diasSemana.reduce(
@@ -177,16 +205,16 @@ export const Overview: React.FC = () => {
         </div>
       )}
 
-      {/* 4 Cards Métricos Superiores consumindo dados reais */}
+      {/* 4 Cards Métricos Superiores consumindo status reais de produção/aprovação */}
       <div className="metric-cards-grid">
-        {/* Card 1: Orçamentos em aberto (Rascunhos) */}
+        {/* Card 1: Em Aberto / Aguardando */}
         <div
           className="figma-metric-card metric-accent-cyan"
           style={{ cursor: 'pointer' }}
           onClick={() => navigate('/budgets')}
         >
           <div className="metric-card-top">
-            <span className="metric-card-title">Orçamentos em aberto</span>
+            <span className="metric-card-title">Aguardando / Em aberto</span>
             <div className="metric-icon-circle metric-circle-cyan">
               <FileText size={16} />
             </div>
@@ -197,78 +225,78 @@ export const Overview: React.FC = () => {
           <div className="metric-card-subtitle text-positive">
             <ArrowUpRight size={14} />
             <span>
-              {orcamentos.length} proposta{orcamentos.length === 1 ? '' : 's'} no total
+              {orcamentosAguardando.length} aguardando • {orcamentosRascunho.length} rascunho{orcamentosRascunho.length === 1 ? '' : 's'}
             </span>
           </div>
         </div>
 
-        {/* Card 2: Atividades na semana */}
+        {/* Card 2: Em Produção */}
         <div
           className="figma-metric-card metric-accent-magenta"
           style={{ cursor: 'pointer' }}
-          onClick={() => navigate('/planning')}
+          onClick={() => navigate('/budgets')}
         >
           <div className="metric-card-top">
-            <span className="metric-card-title">Atividades na semana</span>
+            <span className="metric-card-title">Em produção</span>
             <div className="metric-icon-circle metric-circle-magenta">
               <Clock size={16} />
             </div>
           </div>
           <div className="metric-card-value">
-            {loading ? '...' : formatarNumeroDoisDigitos(totalAtividadesSemana)}
+            {loading ? '...' : formatarNumeroDoisDigitos(orcamentosEmProducao.length)}
           </div>
           <div className="metric-card-subtitle">
             <span>
-              {atividadesHoje > 0
-                ? `${atividadesHoje} agendada${atividadesHoje === 1 ? '' : 's'} para hoje`
-                : 'Nenhuma agendada para hoje'}
+              {totalAtividadesSemana > 0
+                ? `${totalAtividadesSemana} atividade${totalAtividadesSemana === 1 ? '' : 's'} na semana${atividadesHoje > 0 ? ` (${atividadesHoje} hoje)` : ''}`
+                : 'Nenhuma atividade agendada'}
             </span>
           </div>
         </div>
 
-        {/* Card 3: Orçamentos registrados */}
+        {/* Card 3: Aprovados / Finalizados */}
         <div
           className="figma-metric-card metric-accent-yellow"
           style={{ cursor: 'pointer' }}
           onClick={() => navigate('/budgets')}
         >
           <div className="metric-card-top">
-            <span className="metric-card-title">Propostas registradas</span>
+            <span className="metric-card-title">Aprovados / Finalizados</span>
             <div className="metric-icon-circle metric-circle-yellow">
               <Check size={16} />
             </div>
           </div>
           <div className="metric-card-value">
-            {loading ? '...' : formatarNumeroDoisDigitos(orcamentosRegistrados)}
+            {loading ? '...' : formatarNumeroDoisDigitos(orcamentosAprovadosOuFinalizados.length)}
           </div>
           <div className="metric-card-subtitle text-positive">
             <ArrowUpRight size={14} />
             <span>
-              {orcamentos.length > 0
-                ? `${Math.round((orcamentosRegistrados / orcamentos.length) * 100)}% de conversão`
-                : 'Aguardando propostas'}
+              {orcamentosFinalizados.length} finalizado{orcamentosFinalizados.length === 1 ? '' : 's'} de {orcamentos.length} propostas
             </span>
           </div>
         </div>
 
-        {/* Card 4: Faturamento estimado */}
+        {/* Card 4: Faturamento Real */}
         <div
           className="figma-metric-card metric-accent-dark"
           style={{ cursor: 'pointer' }}
           onClick={() => navigate('/budgets')}
         >
           <div className="metric-card-top">
-            <span className="metric-card-title">Faturamento registrado</span>
+            <span className="metric-card-title">
+              {faturamentoConfirmado > 0 ? 'Faturamento real' : 'Propostas registradas'}
+            </span>
             <div className="metric-icon-circle metric-circle-dark">
               <TrendingUp size={16} />
             </div>
           </div>
           <div className="metric-card-value">
-            {loading ? '...' : formatarMoeda(faturamentoEstimado, true)}
+            {loading ? '...' : formatarMoeda(faturamentoPrincipal, true)}
           </div>
           <div className="metric-card-subtitle">
             <span>
-              Em rascunhos: {formatarMoeda(valorEmRascunhos, true)}
+              Em negociação: {formatarMoeda(valorEmNegociacao, true)}
             </span>
           </div>
         </div>
@@ -338,13 +366,19 @@ export const Overview: React.FC = () => {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {pedidosRecentes.map((orc, index) => {
-                const numeroFormatado = `#${String(orc.id).padStart(4, '0')}`;
+                const numeroFormatado = orc.numero ? orc.numero : `#${String(orc.id).padStart(4, '0')}`;
                 const nomeCliente = orc.cliente?.nome || 'Cliente não informado';
-                const nomeServico = orc.servico?.nome || 'Serviço não definido';
+                const qtdItens = orc.itens?.length || 0;
+                const nomeServico =
+                  qtdItens > 1
+                    ? `${orc.itens![0].descricao} (+${qtdItens - 1} ${qtdItens - 1 === 1 ? 'item' : 'itens'})`
+                    : orc.servico?.nome || orc.itens?.[0]?.descricao || 'Serviço não definido';
                 const detalheSecundario =
                   orc.largura && orc.altura
                     ? `${nomeServico} • ${orc.largura}m × ${orc.altura}m`
                     : nomeServico;
+                const statusAtual = resolverStatusOrcamento(orc);
+                const metaStatus = STATUS_ORCAMENTO_META[statusAtual];
 
                 return (
                   <div
@@ -379,11 +413,14 @@ export const Overview: React.FC = () => {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
                       <span
-                        className={`badge-status ${
-                          orc.rascunho ? 'badge-aguardando' : 'badge-finalizado'
-                        }`}
+                        className="badge-status"
+                        style={{
+                          backgroundColor: metaStatus.corFundo,
+                          color: metaStatus.corTexto,
+                          border: `1px solid ${metaStatus.corBorda}`,
+                        }}
                       >
-                        {orc.rascunho ? 'Rascunho' : 'Registrado'}
+                        {metaStatus.rotulo}
                       </span>
                       <ChevronRight size={16} color="#94A3B8" />
                     </div>

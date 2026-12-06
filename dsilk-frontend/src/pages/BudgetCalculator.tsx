@@ -1,13 +1,33 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { orcamentoService } from '../services/orcamentoService';
+import {
+  orcamentoService,
+  StatusOrcamento,
+  STATUS_ORCAMENTO_META,
+  LISTA_STATUS_ORCAMENTO,
+  resolverStatusOrcamento,
+  calcular4BlocosLocal,
+  arredondarCentavos,
+  CriarOrcamentoPayload,
+  CustoInternoOrcamento,
+  Resumo4Blocos,
+} from '../services/orcamentoService';
 import { servicoService, Servico } from '../services/servicoService';
 import { clienteService, Cliente } from '../services/clienteService';
+import { materialService, Material } from '../services/materialService';
+import {
+  recursosService,
+  Equipamento,
+  DespesaFixa,
+  FuncionarioRecurso,
+} from '../services/recursosService';
+import { CostBlocksPanel, LinhaCustoUI } from '../components/CostBlocksPanel';
+import { BudgetItemsEditor, ItemOrcamentoUI } from '../components/BudgetItemsEditor';
 import { getApiErrorMessage } from '../types/api';
-import { 
-  AlertCircle, 
-  CheckCircle, 
+import {
+  AlertCircle,
+  CheckCircle,
   X,
   RefreshCw,
   Calculator,
@@ -16,7 +36,12 @@ import {
   UserPlus,
   ArrowLeft,
   Save,
-  Check
+  Check,
+  FileSpreadsheet,
+  Zap,
+  Calendar,
+  FileText,
+  Plus,
 } from 'lucide-react';
 
 const MEDIDAS_RAPIDAS = [
@@ -27,28 +52,63 @@ const MEDIDAS_RAPIDAS = [
   { rotulo: '3,0m × 1,5m (4,5 m²)', largura: '3.0', altura: '1.5' },
 ];
 
+const gerarUid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
 export const BudgetCalculator: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const orcamentoIdParam = searchParams.get('id');
   const clienteIdParam = searchParams.get('clienteId');
+  const modoParam = searchParams.get('modo');
 
+  // Modo de operação da calculadora
+  const [modoCalculadora, setModoCalculadora] = useState<'RAPIDO' | 'COMPLETO'>(
+    modoParam === 'completo' ? 'COMPLETO' : 'RAPIDO'
+  );
+  const [planilhaExpandida, setPlanilhaExpandida] = useState<boolean>(modoParam === 'completo');
+
+  // Catálogos carregados da API
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [servicos, setServicos] = useState<Servico[]>([]);
+  const [materiaisCatalogo, setMateriaisCatalogo] = useState<Material[]>([]);
+  const [colaboradoresCatalogo, setColaboradoresCatalogo] = useState<FuncionarioRecurso[]>([]);
+  const [equipamentosCatalogo, setEquipamentosCatalogo] = useState<Equipamento[]>([]);
+  const [despesasFixasCatalogo, setDespesasFixasCatalogo] = useState<DespesaFixa[]>([]);
 
-  // Filtro visual para ajudar a achar serviços de Metragem ou Composição rapidamente
+  // Filtro visual do modo rápido
   const [filtroTipoServico, setFiltroTipoServico] = useState<'TODOS' | 'METRAGEM' | 'COMPOSICAO'>('TODOS');
 
-  // Campos reais do Orçamento (RF006, RF007, RF008, RF009, RN-01, RN-03, RN-04)
+  // Campos do Modo Rápido (serviço único)
   const [clienteId, setClienteId] = useState<number | ''>('');
   const [servicoId, setServicoId] = useState<number | ''>('');
   const [servicoDetalhado, setServicoDetalhado] = useState<Servico | null>(null);
   const [loadingDetalheServico, setLoadingDetalheServico] = useState(false);
-
   const [largura, setLargura] = useState<string>('2.0');
   const [altura, setAltura] = useState<string>('1.5');
+  const [custoCalculadoRapido, setCustoCalculadoRapido] = useState<number | null>(null);
 
-  const [custoCalculado, setCustoCalculado] = useState<number | null>(null);
+  // Múltiplos Itens da Proposta Comercial (Issue #100)
+  const [itensProposta, setItensProposta] = useState<ItemOrcamentoUI[]>([]);
+
+  // Planilha Interna de Custos (4 Blocos Dsilk)
+  const [linhasMateriais, setLinhasMateriais] = useState<LinhaCustoUI[]>([]);
+  const [linhasPessoal, setLinhasPessoal] = useState<LinhaCustoUI[]>([]);
+  const [linhasEquipamentos, setLinhasEquipamentos] = useState<LinhaCustoUI[]>([]);
+  const [linhasDespesasFixas, setLinhasDespesasFixas] = useState<LinhaCustoUI[]>([]);
+  const [margemBaseStr, setMargemBaseStr] = useState<string>('0');
+  const [descontoStr, setDescontoStr] = useState<string>('0');
+  const [resumo4BlocosApi, setResumo4BlocosApi] = useState<Resumo4Blocos | null>(null);
+  const [calculando4BlocosApi, setCalculando4BlocosApi] = useState(false);
+
+  // Campos Comerciais da Proposta
+  const [numeroProposta, setNumeroProposta] = useState<string>('');
+  const [statusOrcamento, setStatusOrcamento] = useState<StatusOrcamento>('AGUARDANDO');
+  const [validadeAte, setValidadeAte] = useState<string>('');
+  const [condicaoPagamento, setCondicaoPagamento] = useState<string>('50% de entrada e 50% na entrega');
+  const [prazoEntrega, setPrazoEntrega] = useState<string>('7 dias úteis após aprovação da arte');
+  const [observacoes, setObservacoes] = useState<string>('');
+
+  // Estados gerais de tela
   const [loadingDados, setLoadingDados] = useState(true);
   const [calculando, setCalculando] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -64,7 +124,7 @@ export const BudgetCalculator: React.FC = () => {
   const [salvandoCliente, setSalvandoCliente] = useState(false);
   const [erroModalCliente, setErroModalCliente] = useState<string | null>(null);
 
-  // Acessibilidade: fechar modal com tecla Escape
+  // Fechar modal com Escape
   useEffect(() => {
     if (!modalClienteAberto) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -84,20 +144,73 @@ export const BudgetCalculator: React.FC = () => {
   const clienteSelecionado = clientes.find((c) => c.id === Number(clienteId));
 
   const formatarMoeda = (valor: number) =>
-    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor || 0);
 
-  // Carrega clientes, serviços e (se for edição) o orçamento existente
+  // Cálculo local exato (4 blocos) para feedback imediato e fallback
+  const resumo4BlocosLocal = useMemo(() => {
+    const margemBase = parseFloat(margemBaseStr.replace(',', '.')) || 0;
+    const desconto = parseFloat(descontoStr.replace(',', '.')) || 0;
+    return calcular4BlocosLocal({
+      materiais: linhasMateriais,
+      pessoal: linhasPessoal,
+      equipamentos: linhasEquipamentos,
+      despesasFixas: linhasDespesasFixas,
+      margemBase,
+      desconto,
+    });
+  }, [linhasMateriais, linhasPessoal, linhasEquipamentos, linhasDespesasFixas, margemBaseStr, descontoStr]);
+
+  const temDados4Blocos =
+    linhasMateriais.length > 0 ||
+    linhasPessoal.length > 0 ||
+    linhasEquipamentos.length > 0 ||
+    linhasDespesasFixas.length > 0 ||
+    (parseFloat(margemBaseStr.replace(',', '.')) || 0) > 0 ||
+    (parseFloat(descontoStr.replace(',', '.')) || 0) > 0;
+
+  const resumo4BlocosEfetivo = resumo4BlocosApi || resumo4BlocosLocal;
+
+  const totalItensComerciais = useMemo(
+    () => arredondarCentavos(itensProposta.reduce((acc, item) => acc + (Number(item.valorTotal) || 0), 0)),
+    [itensProposta]
+  );
+
+  // Carrega todos os catálogos (Clientes, Serviços, Materiais, Recursos Backend 1) e orçamento existente
   useEffect(() => {
     const carregarTudo = async () => {
       try {
         setLoadingDados(true);
         setErro(null);
-        const [listaClientes, listaServicos] = await Promise.all([
+
+        const [
+          resClientes,
+          resServicos,
+          resMateriais,
+          resColaboradores,
+          resEquipamentos,
+          resDespesas,
+        ] = await Promise.allSettled([
           clienteService.listar(),
           servicoService.listar(),
+          materialService.listar(),
+          recursosService.listarColaboradoresParaOrcamento(),
+          recursosService.listarEquipamentos(true),
+          recursosService.listarDespesasFixas(true),
         ]);
+
+        const listaClientes = resClientes.status === 'fulfilled' ? resClientes.value : [];
+        const listaServicos = resServicos.status === 'fulfilled' ? resServicos.value : [];
+
+        if (resClientes.status === 'rejected' && resServicos.status === 'rejected') {
+          throw resClientes.reason;
+        }
+
         setClientes(listaClientes);
         setServicos(listaServicos);
+        setMateriaisCatalogo(resMateriais.status === 'fulfilled' ? resMateriais.value : []);
+        setColaboradoresCatalogo(resColaboradores.status === 'fulfilled' ? resColaboradores.value : []);
+        setEquipamentosCatalogo(resEquipamentos.status === 'fulfilled' ? resEquipamentos.value : []);
+        setDespesasFixasCatalogo(resDespesas.status === 'fulfilled' ? resDespesas.value : []);
 
         if (orcamentoIdParam) {
           const orc = await orcamentoService.buscarPorId(orcamentoIdParam);
@@ -106,7 +219,37 @@ export const BudgetCalculator: React.FC = () => {
           setLargura(orc.largura != null ? String(orc.largura) : '2.0');
           setAltura(orc.altura != null ? String(orc.altura) : '1.5');
           if (orc.custoTotal != null) {
-            setCustoCalculado(orc.custoTotal);
+            setCustoCalculadoRapido(orc.custoTotal);
+          }
+
+          setNumeroProposta(orc.numero || '');
+          setStatusOrcamento(resolverStatusOrcamento(orc));
+          setValidadeAte(orc.validadeAte ? orc.validadeAte.slice(0, 10) : '');
+          setCondicaoPagamento(orc.condicaoPagamento || '');
+          setPrazoEntrega(orc.prazoEntrega || '');
+          setObservacoes(orc.observacoes || '');
+          if (orc.margemBase != null) setMargemBaseStr(String(orc.margemBase));
+          if (orc.desconto != null) setDescontoStr(String(orc.desconto));
+
+          const itensExistentes = (orc.itens || []).map((it) => ({
+            ...it,
+            uid: gerarUid(),
+          }));
+          if (itensExistentes.length > 0) {
+            setItensProposta(itensExistentes);
+          }
+
+          const custos = orc.custosInternos || [];
+          if (custos.length > 0) {
+            setLinhasMateriais(custos.filter((c) => c.tipo === 'MATERIAL').map((c) => ({ ...c, uid: gerarUid() })));
+            setLinhasPessoal(custos.filter((c) => c.tipo === 'PESSOAL').map((c) => ({ ...c, uid: gerarUid() })));
+            setLinhasEquipamentos(custos.filter((c) => c.tipo === 'EQUIPAMENTO').map((c) => ({ ...c, uid: gerarUid() })));
+            setLinhasDespesasFixas(custos.filter((c) => c.tipo === 'DESPESA_FIXA').map((c) => ({ ...c, uid: gerarUid() })));
+          }
+
+          if (itensExistentes.length > 0 || custos.length > 0) {
+            setModoCalculadora('COMPLETO');
+            setPlanilhaExpandida(true);
           }
         } else {
           if (clienteIdParam && listaClientes.some((c) => String(c.id) === String(clienteIdParam))) {
@@ -129,7 +272,7 @@ export const BudgetCalculator: React.FC = () => {
     carregarTudo();
   }, [orcamentoIdParam, clienteIdParam]);
 
-  // Busca os detalhes completos do serviço selecionado (incluindo ficha técnica de composição via GET /servicos/:id)
+  // Detalhes completos do serviço selecionado no Modo Rápido
   useEffect(() => {
     if (!servicoId) {
       setServicoDetalhado(null);
@@ -141,15 +284,11 @@ export const BudgetCalculator: React.FC = () => {
       try {
         setLoadingDetalheServico(true);
         const det = await servicoService.buscarPorId(Number(servicoId));
-        if (ativo) {
-          setServicoDetalhado(det);
-        }
+        if (ativo) setServicoDetalhado(det);
       } catch {
-        // Fallback para o item da listagem
+        // Fallback para item da listagem
       } finally {
-        if (ativo) {
-          setLoadingDetalheServico(false);
-        }
+        if (ativo) setLoadingDetalheServico(false);
       }
     };
 
@@ -159,8 +298,8 @@ export const BudgetCalculator: React.FC = () => {
     };
   }, [servicoId]);
 
-  // Função que chama POST /orcamentos/calcular no backend
-  const recalcularNaApi = useCallback(
+  // Cálculo na API para o Modo Rápido (retrocompatível)
+  const recalcularNaApiRapido = useCallback(
     async (idSrv: number, tipoCalc: string, largStr: string, altStr: string) => {
       try {
         setCalculando(true);
@@ -174,7 +313,7 @@ export const BudgetCalculator: React.FC = () => {
           const l = parseFloat(largStr.replace(',', '.'));
           const a = parseFloat(altStr.replace(',', '.'));
           if (isNaN(l) || l <= 0 || isNaN(a) || a <= 0) {
-            setCustoCalculado(null);
+            setCustoCalculadoRapido(null);
             setErroCalculo('Informe largura e altura maiores que zero para calcular o valor em m².');
             return;
           }
@@ -183,9 +322,9 @@ export const BudgetCalculator: React.FC = () => {
         }
 
         const res = await orcamentoService.calcular(payload);
-        setCustoCalculado(res.custo);
+        setCustoCalculadoRapido(res.custo);
       } catch (err) {
-        setCustoCalculado(null);
+        setCustoCalculadoRapido(null);
         setErroCalculo(getApiErrorMessage(err, 'Não foi possível calcular o custo deste serviço.'));
       } finally {
         setCalculando(false);
@@ -194,10 +333,8 @@ export const BudgetCalculator: React.FC = () => {
     []
   );
 
-  // Cálculo automático em tempo real sempre que serviço, largura ou altura mudarem
   useEffect(() => {
-    if (loadingDados || !servicoId) {
-      setCustoCalculado(null);
+    if (loadingDados || !servicoId || modoCalculadora !== 'RAPIDO') {
       return;
     }
 
@@ -205,26 +342,208 @@ export const BudgetCalculator: React.FC = () => {
     if (!srv) return;
 
     const timer = setTimeout(() => {
-      recalcularNaApi(Number(servicoId), srv.tipoCalculo, largura, altura);
+      recalcularNaApiRapido(Number(servicoId), srv.tipoCalculo, largura, altura);
     }, 200);
 
     return () => clearTimeout(timer);
-  }, [servicoId, largura, altura, loadingDados, servicos, recalcularNaApi]);
+  }, [servicoId, largura, altura, loadingDados, servicos, modoCalculadora, recalcularNaApiRapido]);
+
+  // Sincronização opcional dos 4 blocos com POST /orcamentos/calcular (contrato Issue #99)
+  useEffect(() => {
+    if (loadingDados || !temDados4Blocos) {
+      setResumo4BlocosApi(null);
+      return;
+    }
+
+    let cancelado = false;
+    const timer = setTimeout(async () => {
+      try {
+        setCalculando4BlocosApi(true);
+        const margemBase = parseFloat(margemBaseStr.replace(',', '.')) || 0;
+        const desconto = parseFloat(descontoStr.replace(',', '.')) || 0;
+
+        const resp = await orcamentoService.calcular({
+          materiais: linhasMateriais.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao,
+            quantidadeHoras,
+            valorUnitario,
+          })),
+          pessoal: linhasPessoal.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao,
+            quantidadeHoras,
+            valorUnitario,
+          })),
+          equipamentos: linhasEquipamentos.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao,
+            quantidadeHoras,
+            valorUnitario,
+          })),
+          despesasFixas: linhasDespesasFixas.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao,
+            quantidadeHoras,
+            valorUnitario,
+          })),
+          margemBase,
+          desconto,
+        });
+
+        // Se o Backend 2 retornou o detalhamento de 4 blocos, usa exatamente o retorno oficial
+        if (!cancelado && resp.valorFinal != null && resp.totalMaterial != null) {
+          setResumo4BlocosApi({
+            ...resumo4BlocosLocal,
+            totalMaterial: resp.totalMaterial,
+            totalPessoal: resp.totalPessoal ?? resumo4BlocosLocal.totalPessoal,
+            totalEquipamentosFixas: resp.totalEquipamentosFixas ?? resumo4BlocosLocal.totalEquipamentosFixas,
+            margemLiquida: resp.margemLiquida ?? resumo4BlocosLocal.margemLiquida,
+            valorFinal: resp.valorFinal,
+          });
+        } else if (!cancelado) {
+          setResumo4BlocosApi(null);
+        }
+      } catch {
+        // Enquanto Backend 2 não está ativo no servidor, mantém o cálculo local com precisão de centavos
+        if (!cancelado) setResumo4BlocosApi(null);
+      } finally {
+        if (!cancelado) setCalculando4BlocosApi(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelado = true;
+      clearTimeout(timer);
+    };
+  }, [
+    loadingDados,
+    temDados4Blocos,
+    linhasMateriais,
+    linhasPessoal,
+    linhasEquipamentos,
+    linhasDespesasFixas,
+    margemBaseStr,
+    descontoStr,
+    resumo4BlocosLocal,
+  ]);
+
+  const handleConverterParaMultiItem = () => {
+    if (servicoSelecionado) {
+      const ehMetragem = servicoSelecionado.tipoCalculo === 'METRAGEM';
+      const l = ehMetragem ? parseFloat(largura.replace(',', '.')) || null : null;
+      const a = ehMetragem ? parseFloat(altura.replace(',', '.')) || null : null;
+      const valor = custoCalculadoRapido ?? 0;
+
+      setItensProposta((prev) => [
+        ...prev,
+        {
+          uid: gerarUid(),
+          servicoId: servicoSelecionado.id,
+          codigo: String(prev.length + 1).padStart(2, '0'),
+          descricao: servicoSelecionado.nome,
+          largura: l,
+          altura: a,
+          quantidade: 1,
+          valorUnitario: arredondarCentavos(valor),
+          valorTotal: arredondarCentavos(valor),
+        },
+      ]);
+    }
+    setModoCalculadora('COMPLETO');
+    setPlanilhaExpandida(true);
+  };
+
+  const handleAplicarValorPlanilhaNosItens = (valorFinal: number) => {
+    setModoCalculadora('COMPLETO');
+    setItensProposta((prev) => {
+      if (prev.length === 0) {
+        return [
+          {
+            uid: gerarUid(),
+            servicoId: servicoId ? Number(servicoId) : null,
+            codigo: '01',
+            descricao: servicoSelecionado?.nome || 'Projeto personalizado Dsilk',
+            largura: null,
+            altura: null,
+            quantidade: 1,
+            valorUnitario: arredondarCentavos(valorFinal),
+            valorTotal: arredondarCentavos(valorFinal),
+          },
+        ];
+      }
+      if (prev.length === 1) {
+        const unico = prev[0];
+        const qtd = unico.quantidade > 0 ? unico.quantidade : 1;
+        return [
+          {
+            ...unico,
+            valorUnitario: arredondarCentavos(valorFinal / qtd),
+            valorTotal: arredondarCentavos(valorFinal),
+          },
+        ];
+      }
+      // Se já houver múltiplos itens, adiciona um item de fechamento ou mantém para edição manual
+      return [
+        ...prev,
+        {
+          uid: gerarUid(),
+          servicoId: null,
+          codigo: String(prev.length + 1).padStart(2, '0'),
+          descricao: 'Módulo calculado via Planilha Interna (4 Blocos)',
+          largura: null,
+          altura: null,
+          quantidade: 1,
+          valorUnitario: arredondarCentavos(valorFinal),
+          valorTotal: arredondarCentavos(valorFinal),
+        },
+      ];
+    });
+  };
+
+  // Valor exibido no card principal de resumo
+  const valorTotalExibido: number | null = useMemo(() => {
+    if (modoCalculadora === 'COMPLETO') {
+      if (itensProposta.length > 0) return totalItensComerciais;
+      if (temDados4Blocos) return resumo4BlocosEfetivo.valorFinal;
+      return null;
+    }
+    if (temDados4Blocos && planilhaExpandida && resumo4BlocosEfetivo.valorFinal > 0) {
+      return resumo4BlocosEfetivo.valorFinal;
+    }
+    return custoCalculadoRapido;
+  }, [
+    modoCalculadora,
+    itensProposta.length,
+    totalItensComerciais,
+    temDados4Blocos,
+    planilhaExpandida,
+    resumo4BlocosEfetivo.valorFinal,
+    custoCalculadoRapido,
+  ]);
 
   const handleSalvar = async (comoRascunho: boolean) => {
     setErro(null);
 
-    if (!comoRascunho && !servicoId) {
-      setErro('Selecione um serviço antes de registrar o orçamento.');
-      return;
-    }
-
-    const ehMetragem = servicoSelecionado?.tipoCalculo === 'METRAGEM';
-    const largNum = ehMetragem ? parseFloat(largura.replace(',', '.')) : null;
-    const altNum = ehMetragem ? parseFloat(altura.replace(',', '.')) : null;
-
-    if (!comoRascunho && ehMetragem) {
-      if (!largNum || largNum <= 0 || !altNum || altNum <= 0) {
+    if (modoCalculadora === 'COMPLETO') {
+      if (!comoRascunho && itensProposta.length === 0 && !temDados4Blocos) {
+        setErro('Adicione ao menos um item comercial ou preencha a planilha de 4 blocos antes de registrar.');
+        return;
+      }
+      const itemSemDescricao = itensProposta.find((i) => !i.descricao.trim());
+      if (!comoRascunho && itemSemDescricao) {
+        setErro('Preencha a descrição comercial de todos os itens da proposta.');
+        return;
+      }
+    } else {
+      if (!comoRascunho && !servicoId) {
+        setErro('Selecione um serviço antes de registrar o orçamento.');
+        return;
+      }
+      const ehMetragem = servicoSelecionado?.tipoCalculo === 'METRAGEM';
+      const largNum = ehMetragem ? parseFloat(largura.replace(',', '.')) : null;
+      const altNum = ehMetragem ? parseFloat(altura.replace(',', '.')) : null;
+      if (!comoRascunho && ehMetragem && (!largNum || largNum <= 0 || !altNum || altNum <= 0)) {
         setErro('Para registrar um orçamento por metragem, informe largura e altura maiores que zero.');
         return;
       }
@@ -233,12 +552,74 @@ export const BudgetCalculator: React.FC = () => {
     try {
       setSalvando(true);
 
-      const payload = {
+      const ehMetragemRapido = servicoSelecionado?.tipoCalculo === 'METRAGEM';
+      const largNumRapido = ehMetragemRapido ? parseFloat(largura.replace(',', '.')) : null;
+      const altNumRapido = ehMetragemRapido ? parseFloat(altura.replace(',', '.')) : null;
+
+      // Retrocompatibilidade: se estiver no modo completo, vincula servicoId do 1º item (ou serviço selecionado)
+      const primeiroServicoItem = itensProposta.find((i) => i.servicoId)?.servicoId ?? null;
+      const servicoIdFinal =
+        modoCalculadora === 'COMPLETO'
+          ? primeiroServicoItem ?? (servicoId ? Number(servicoId) : null)
+          : servicoId
+          ? Number(servicoId)
+          : null;
+
+      const custosInternosPayload: CustoInternoOrcamento[] = [
+        ...linhasMateriais,
+        ...linhasPessoal,
+        ...linhasEquipamentos,
+        ...linhasDespesasFixas,
+      ].map(({ tipo, referenciaId, descricao, quantidadeHoras, valorUnitario, valorTotal }) => ({
+        tipo,
+        referenciaId: referenciaId ?? null,
+        descricao,
+        quantidadeHoras,
+        valorUnitario,
+        valorTotal,
+      }));
+
+      const statusFinal: StatusOrcamento = comoRascunho
+        ? 'RASCUNHO'
+        : statusOrcamento === 'RASCUNHO'
+        ? 'AGUARDANDO'
+        : statusOrcamento;
+
+      const payload: CriarOrcamentoPayload = {
         rascunho: comoRascunho,
+        status: statusFinal,
+        numero: numeroProposta.trim() || null,
         clienteId: clienteId ? Number(clienteId) : null,
-        servicoId: servicoId ? Number(servicoId) : null,
-        largura: ehMetragem && largNum && largNum > 0 ? largNum : null,
-        altura: ehMetragem && altNum && altNum > 0 ? altNum : null,
+        servicoId: servicoIdFinal,
+        largura:
+          modoCalculadora === 'RAPIDO' && ehMetragemRapido && largNumRapido && largNumRapido > 0
+            ? largNumRapido
+            : itensProposta[0]?.largura ?? null,
+        altura:
+          modoCalculadora === 'RAPIDO' && ehMetragemRapido && altNumRapido && altNumRapido > 0
+            ? altNumRapido
+            : itensProposta[0]?.altura ?? null,
+        validadeAte: validadeAte || null,
+        condicaoPagamento: condicaoPagamento.trim() || null,
+        prazoEntrega: prazoEntrega.trim() || null,
+        observacoes: observacoes.trim() || null,
+        custoMateriais: temDados4Blocos ? resumo4BlocosEfetivo.totalMaterial : null,
+        custoPessoal: temDados4Blocos ? resumo4BlocosEfetivo.totalPessoal : null,
+        custoEquipamentosFixas: temDados4Blocos ? resumo4BlocosEfetivo.totalEquipamentosFixas : null,
+        margemBase: temDados4Blocos ? resumo4BlocosEfetivo.margemBase : null,
+        desconto: temDados4Blocos ? resumo4BlocosEfetivo.desconto : null,
+        custoTotal: valorTotalExibido,
+        itens: itensProposta.map(({ servicoId: sId, codigo, descricao, largura: l, altura: a, quantidade, valorUnitario, valorTotal }) => ({
+          servicoId: sId ?? null,
+          codigo: codigo?.trim() || undefined,
+          descricao: descricao.trim(),
+          largura: l ?? null,
+          altura: a ?? null,
+          quantidade,
+          valorUnitario,
+          valorTotal,
+        })),
+        custosInternos: custosInternosPayload,
       };
 
       if (orcamentoIdParam) {
@@ -246,7 +627,7 @@ export const BudgetCalculator: React.FC = () => {
         setSucesso(
           comoRascunho
             ? `Rascunho #${orcamentoIdParam} atualizado com sucesso!`
-            : `Orçamento #${orcamentoIdParam} registrado com sucesso!`
+            : `Orçamento #${orcamentoIdParam} atualizado (${STATUS_ORCAMENTO_META[statusFinal].rotulo})!`
         );
       } else {
         const criado = await orcamentoService.criar(payload);
@@ -314,13 +695,13 @@ export const BudgetCalculator: React.FC = () => {
 
   return (
     <DashboardLayout activeMenu="Orçamentos">
-      {/* Cabeçalho com botão de voltar */}
+      {/* Cabeçalho */}
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
-          marginBottom: '1.5rem',
+          marginBottom: '1.25rem',
           flexWrap: 'wrap',
           gap: '1rem',
         }}
@@ -331,7 +712,7 @@ export const BudgetCalculator: React.FC = () => {
             {orcamentoIdParam ? `Editar Orçamento #${orcamentoIdParam}` : 'Novo Orçamento'}
           </h1>
           <p className="page-main-subtitle" style={{ marginBottom: 0 }}>
-            Escolha o serviço, informe as medidas (se for por m²) e o valor é calculado automaticamente em tempo real.
+            Faça um orçamento rápido por serviço ou monte propostas completas com múltiplos itens e planilha interna em 4 blocos.
           </p>
         </div>
 
@@ -345,8 +726,33 @@ export const BudgetCalculator: React.FC = () => {
         </button>
       </div>
 
+      {/* Alternador de Modo: Rápido vs Proposta Completa (4 Blocos / Múltiplos Itens) */}
+      <div className="toggle-group" style={{ marginBottom: '1.35rem' }}>
+        <button
+          type="button"
+          className={`toggle-pill ${modoCalculadora === 'RAPIDO' ? 'active' : ''}`}
+          onClick={() => setModoCalculadora('RAPIDO')}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+        >
+          <Zap size={15} />
+          Modo Rápido (Serviço Único)
+        </button>
+        <button
+          type="button"
+          className={`toggle-pill ${modoCalculadora === 'COMPLETO' ? 'active' : ''}`}
+          onClick={() => {
+            setModoCalculadora('COMPLETO');
+            setPlanilhaExpandida(true);
+          }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+        >
+          <FileSpreadsheet size={15} />
+          Proposta Completa (Múltiplos Itens + 4 Blocos)
+        </button>
+      </div>
+
       {sucesso && (
-        <div 
+        <div
           style={{
             backgroundColor: '#dcfce7',
             color: '#15803d',
@@ -366,7 +772,7 @@ export const BudgetCalculator: React.FC = () => {
       )}
 
       {erro && (
-        <div 
+        <div
           style={{
             backgroundColor: '#fee2e2',
             color: '#b91c1c',
@@ -398,359 +804,506 @@ export const BudgetCalculator: React.FC = () => {
       {loadingDados ? (
         <div className="dashboard-card" style={{ padding: '3.5rem', textAlign: 'center', color: '#64748B' }}>
           <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite', margin: '0 auto 1rem auto' }} />
-          <p style={{ margin: 0, fontWeight: 500 }}>Carregando catálogo de serviços e clientes...</p>
+          <p style={{ margin: 0, fontWeight: 500 }}>Carregando catálogo de serviços, clientes e recursos...</p>
         </div>
       ) : (
         <div className="budget-calculator-grid">
-          {/* Coluna Esquerda: Passos Claros e Diretos */}
+          {/* Coluna Esquerda */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
-            
-            {/* PASSO 1: Escolha o Serviço */}
-            <div className="dashboard-card" style={{ padding: '1.5rem 1.75rem' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem',
-                  marginBottom: '1.15rem',
-                }}
-              >
-                <div className="step-header" style={{ marginBottom: 0 }}>
-                  <div className="step-number-badge">1</div>
-                  <div>
-                    <h3 className="step-title">Escolha o Serviço</h3>
-                    <p className="step-subtitle">
-                      Clique em um serviço abaixo para selecioná-lo
-                    </p>
+            {modoCalculadora === 'RAPIDO' ? (
+              <>
+                {/* PASSO 1: Escolha o Serviço */}
+                <div className="dashboard-card" style={{ padding: '1.5rem 1.75rem' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '0.75rem',
+                      marginBottom: '1.15rem',
+                    }}
+                  >
+                    <div className="step-header" style={{ marginBottom: 0 }}>
+                      <div className="step-number-badge">1</div>
+                      <div>
+                        <h3 className="step-title">Escolha o Serviço</h3>
+                        <p className="step-subtitle">Clique em um serviço abaixo para selecioná-lo</p>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => setFiltroTipoServico('TODOS')}
+                        className={filtroTipoServico === 'TODOS' ? 'btn-dark' : 'btn-outline-figma'}
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                      >
+                        Todos ({servicos.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFiltroTipoServico('METRAGEM')}
+                        className={filtroTipoServico === 'METRAGEM' ? 'btn-dark' : 'btn-outline-figma'}
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                      >
+                        Por Metragem (m²)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFiltroTipoServico('COMPOSICAO')}
+                        className={filtroTipoServico === 'COMPOSICAO' ? 'btn-dark' : 'btn-outline-figma'}
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                      >
+                        Por Composição
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                      gap: '0.75rem',
+                    }}
+                  >
+                    {servicosExibidos.map((srv) => {
+                      const ativo = Number(servicoId) === srv.id;
+                      const ehMetragem = srv.tipoCalculo === 'METRAGEM';
+                      return (
+                        <button
+                          key={srv.id}
+                          type="button"
+                          onClick={() => setServicoId(srv.id)}
+                          style={{
+                            textAlign: 'left',
+                            padding: '0.9rem 1rem',
+                            borderRadius: '10px',
+                            border: ativo ? '2px solid #009FE3' : '1px solid #E2E8F0',
+                            backgroundColor: ativo ? '#F0F9FF' : '#FFFFFF',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            boxShadow: ativo ? '0 4px 12px rgba(0, 159, 227, 0.12)' : 'none',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0F172A' }}>
+                              {srv.nome}
+                            </span>
+                            {ativo && (
+                              <span
+                                style={{
+                                  width: '20px',
+                                  height: '20px',
+                                  borderRadius: '50%',
+                                  backgroundColor: '#009FE3',
+                                  color: '#FFFFFF',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Check size={12} />
+                              </span>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                            <span
+                              className={`badge ${ehMetragem ? 'badge-cyan' : 'badge-magenta'}`}
+                              style={{ fontSize: '0.68rem' }}
+                            >
+                              {ehMetragem ? 'Por Metragem (m²)' : 'Por Composição'}
+                            </span>
+                            {ehMetragem && srv.material && (
+                              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>
+                                {formatarMoeda(srv.material.custo)}/m²
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Filtro rápido de tipo de cálculo */}
-                <div style={{ display: 'flex', gap: '0.4rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => setFiltroTipoServico('TODOS')}
-                    className={filtroTipoServico === 'TODOS' ? 'btn-dark' : 'btn-outline-figma'}
-                    style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+                {/* PASSO 2: Medidas ou Ficha Técnica */}
+                <div className="dashboard-card" style={{ padding: '1.5rem 1.75rem' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      flexWrap: 'wrap',
+                      gap: '0.75rem',
+                      marginBottom: '1.15rem',
+                    }}
                   >
-                    Todos ({servicos.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFiltroTipoServico('METRAGEM')}
-                    className={filtroTipoServico === 'METRAGEM' ? 'btn-dark' : 'btn-outline-figma'}
-                    style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
-                  >
-                    Por Metragem (m²)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFiltroTipoServico('COMPOSICAO')}
-                    className={filtroTipoServico === 'COMPOSICAO' ? 'btn-dark' : 'btn-outline-figma'}
-                    style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
-                  >
-                    Por Composição
-                  </button>
-                </div>
-              </div>
+                    <div className="step-header" style={{ marginBottom: 0 }}>
+                      <div className="step-number-badge">2</div>
+                      <div>
+                        <h3 className="step-title">
+                          {servicoSelecionado?.tipoCalculo === 'METRAGEM'
+                            ? 'Informe as Dimensões em Metros'
+                            : 'Ficha Técnica da Composição'}
+                        </h3>
+                        <p className="step-subtitle">
+                          {servicoSelecionado?.tipoCalculo === 'METRAGEM'
+                            ? 'O custo é calculado automaticamente multiplicando Largura × Altura × Custo do Material por m².'
+                            : 'Serviço calculado pela soma dos materiais da ficha técnica mais o tempo de operação.'}
+                        </p>
+                      </div>
+                    </div>
 
-              {/* Grade de Cartões Clicáveis de Serviço */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-                  gap: '0.75rem',
-                }}
-              >
-                {servicosExibidos.map((srv) => {
-                  const ativo = Number(servicoId) === srv.id;
-                  const ehMetragem = srv.tipoCalculo === 'METRAGEM';
-                  return (
-                    <button
-                      key={srv.id}
-                      type="button"
-                      onClick={() => setServicoId(srv.id)}
-                      style={{
-                        textAlign: 'left',
-                        padding: '0.9rem 1rem',
-                        borderRadius: '10px',
-                        border: ativo ? '2px solid #009FE3' : '1px solid #E2E8F0',
-                        backgroundColor: ativo ? '#F0F9FF' : '#FFFFFF',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: '0.5rem',
-                        boxShadow: ativo ? '0 4px 12px rgba(0, 159, 227, 0.12)' : 'none',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                        <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0F172A' }}>
-                          {srv.nome}
-                        </span>
-                        {ativo && (
-                          <span
-                            style={{
-                              width: '20px',
-                              height: '20px',
-                              borderRadius: '50%',
-                              backgroundColor: '#009FE3',
-                              color: '#FFFFFF',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <Check size={12} />
+                    {servicoSelecionado && (
+                      <button
+                        type="button"
+                        className="btn-outline-figma"
+                        style={{ padding: '0.38rem 0.75rem', fontSize: '0.76rem' }}
+                        onClick={handleConverterParaMultiItem}
+                        title="Leva este serviço para o modo de múltiplos itens para combinar com outros produtos"
+                      >
+                        <Plus size={14} /> Adicionar como Item em Proposta Múltipla
+                      </button>
+                    )}
+                  </div>
+
+                  {!servicoSelecionado ? (
+                    <div style={{ padding: '1.5rem', textAlign: 'center', color: '#64748B', fontSize: '0.9rem' }}>
+                      Selecione um serviço no Passo 1 acima para configurar o cálculo.
+                    </div>
+                  ) : servicoSelecionado.tipoCalculo === 'METRAGEM' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+                      <div
+                        style={{
+                          backgroundColor: '#F8FAFC',
+                          border: '1px solid #E2E8F0',
+                          borderRadius: '8px',
+                          padding: '0.85rem 1rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '0.5rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', color: '#334155' }}>
+                          <Ruler size={17} color="#009FE3" />
+                          <span>
+                            Material do serviço:{' '}
+                            <strong style={{ color: '#0F172A' }}>
+                              {servicoSelecionado.material?.nome || 'Não vinculado'}
+                            </strong>
+                          </span>
+                        </div>
+                        {servicoSelecionado.material && (
+                          <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0284C7' }}>
+                            {formatarMoeda(servicoSelecionado.material.custo)} por {servicoSelecionado.material.unidadeMedida}
                           </span>
                         )}
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                        <span
-                          className={`badge ${ehMetragem ? 'badge-cyan' : 'badge-magenta'}`}
-                          style={{ fontSize: '0.68rem' }}
+                      <div>
+                        <span style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748B', marginBottom: '0.45rem', textTransform: 'uppercase' }}>
+                          Tamanhos frequentes (clique para preencher):
+                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                          {MEDIDAS_RAPIDAS.map((m) => {
+                            const selecionado = largura === m.largura && altura === m.altura;
+                            return (
+                              <button
+                                key={m.rotulo}
+                                type="button"
+                                onClick={() => {
+                                  setLargura(m.largura);
+                                  setAltura(m.altura);
+                                }}
+                                style={{
+                                  padding: '0.4rem 0.75rem',
+                                  borderRadius: '999px',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  border: selecionado ? '1.5px solid #009FE3' : '1px solid #CBD5E1',
+                                  backgroundColor: selecionado ? '#E0F2FE' : '#FFFFFF',
+                                  color: selecionado ? '#0284C7' : '#334155',
+                                }}
+                              >
+                                {m.rotulo}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="dimensions-input-grid">
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.35rem' }}>
+                            Largura (metros) *
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            placeholder="Ex: 2.0"
+                            className="header-search"
+                            style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
+                            value={largura}
+                            onChange={(e) => setLargura(e.target.value)}
+                          />
+                        </div>
+
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.35rem' }}>
+                            Altura (metros) *
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            placeholder="Ex: 1.5"
+                            className="header-search"
+                            style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
+                            value={altura}
+                            onChange={(e) => setAltura(e.target.value)}
+                          />
+                        </div>
+
+                        <div
+                          style={{
+                            backgroundColor: '#F0F9FF',
+                            border: '1px solid #BAE6FD',
+                            borderRadius: '8px',
+                            padding: '0.6rem 0.85rem',
+                            textAlign: 'center',
+                          }}
                         >
-                          {ehMetragem ? 'Por Metragem (m²)' : 'Por Composição'}
-                        </span>
-                        {ehMetragem && srv.material && (
-                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>
-                            {formatarMoeda(srv.material.custo)}/m²
-                          </span>
-                        )}
+                          <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
+                            Área Total
+                          </div>
+                          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A' }}>
+                            {areaCalculadaM2.toFixed(2)} m²
+                          </div>
+                        </div>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                    </div>
+                  ) : (
+                    <div>
+                      {loadingDetalheServico ? (
+                        <div style={{ padding: '1.5rem', textAlign: 'center', color: '#64748B', fontSize: '0.875rem' }}>
+                          Carregando ficha técnica da composição...
+                        </div>
+                      ) : itensComposicao.length === 0 ? (
+                        <div
+                          style={{
+                            backgroundColor: '#FFFBEB',
+                            color: '#92400E',
+                            padding: '1rem 1.15rem',
+                            borderRadius: '8px',
+                            border: '1px solid #FDE68A',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '1rem',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.875rem' }}>
+                            <Layers size={18} style={{ flexShrink: 0 }} />
+                            <span>Este serviço por composição ainda não possui materiais cadastrados na ficha técnica.</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-dark"
+                            style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem' }}
+                            onClick={() => navigate('/services')}
+                          >
+                            Configurar em Serviços →
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ border: '1px solid #E2E8F0', borderRadius: '8px', overflow: 'hidden' }}>
+                          <table className="dashboard-table" style={{ margin: 0 }}>
+                            <thead>
+                              <tr>
+                                <th>Insumo / Material</th>
+                                <th>Quantidade</th>
+                                <th>Custo Unit.</th>
+                                <th style={{ textAlign: 'right' }}>Subtotal</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {itensComposicao.map((item, idx) => {
+                                const custoUnit = item.material?.custo || 0;
+                                const sub = item.quantidade * custoUnit;
+                                return (
+                                  <tr key={item.id || idx}>
+                                    <td style={{ fontWeight: 600 }}>{item.material?.nome || `Material #${item.materialId}`}</td>
+                                    <td>
+                                      {item.quantidade} {item.material?.unidadeMedida || 'un'}
+                                    </td>
+                                    <td>{formatarMoeda(custoUnit)}</td>
+                                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatarMoeda(sub)}</td>
+                                  </tr>
+                                );
+                              })}
+                              {custoMaoDeObraComposicao > 0 && (
+                                <tr style={{ backgroundColor: '#F8FAFC' }}>
+                                  <td colSpan={3} style={{ fontSize: '0.825rem', color: '#475569' }}>
+                                    Tempo de operação ({servicoDetalhado?.tempoOperacaoHoras}h × {formatarMoeda(servicoDetalhado?.custoHoraOperacao || 0)}/h)
+                                  </td>
+                                  <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                                    {formatarMoeda(custoMaoDeObraComposicao)}
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              /* MODO COMPLETO: Múltiplos Itens / Módulos */
+              <BudgetItemsEditor
+                itens={itensProposta}
+                servicosCatalogo={servicos}
+                onChangeItens={setItensProposta}
+              />
+            )}
 
-            {/* PASSO 2: Medidas (Metragem) ou Ficha Técnica (Composição) */}
+            {/* PLANILHA INTERNA DE CUSTOS (4 BLOCOS DSILK) */}
+            <CostBlocksPanel
+              expandido={planilhaExpandida}
+              onToggleExpandido={() => setPlanilhaExpandida((v) => !v)}
+              materiaisCatalogo={materiaisCatalogo}
+              colaboradoresCatalogo={colaboradoresCatalogo}
+              equipamentosCatalogo={equipamentosCatalogo}
+              despesasFixasCatalogo={despesasFixasCatalogo}
+              linhasMateriais={linhasMateriais}
+              linhasPessoal={linhasPessoal}
+              linhasEquipamentos={linhasEquipamentos}
+              linhasDespesasFixas={linhasDespesasFixas}
+              margemBaseStr={margemBaseStr}
+              descontoStr={descontoStr}
+              resumo={resumo4BlocosEfetivo}
+              calculandoApi={calculando4BlocosApi}
+              api4BlocosAtiva={Boolean(resumo4BlocosApi)}
+              onChangeMateriais={setLinhasMateriais}
+              onChangePessoal={setLinhasPessoal}
+              onChangeEquipamentos={setLinhasEquipamentos}
+              onChangeDespesasFixas={setLinhasDespesasFixas}
+              onChangeMargemBase={setMargemBaseStr}
+              onChangeDesconto={setDescontoStr}
+              onAplicarValorNosItens={handleAplicarValorPlanilhaNosItens}
+            />
+
+            {/* CONDIÇÕES COMERCIAIS DA PROPOSTA */}
             <div className="dashboard-card" style={{ padding: '1.5rem 1.75rem' }}>
               <div className="step-header">
-                <div className="step-number-badge">2</div>
+                <div className="step-number-badge">
+                  <FileText size={14} />
+                </div>
                 <div>
-                  <h3 className="step-title">
-                    {servicoSelecionado?.tipoCalculo === 'METRAGEM'
-                      ? 'Informe as Dimensões em Metros'
-                      : 'Ficha Técnica da Composição'}
-                  </h3>
+                  <h3 className="step-title">Condições Comerciais da Proposta</h3>
                   <p className="step-subtitle">
-                    {servicoSelecionado?.tipoCalculo === 'METRAGEM'
-                      ? 'O custo é calculado automaticamente multiplicando Largura × Altura × Custo do Material por m².'
-                      : 'Serviço calculado pela soma dos materiais da ficha técnica mais o tempo de operação.'}
+                    Informações exibidas ao cliente na proposta comercial (validade, pagamento, prazo e status).
                   </p>
                 </div>
               </div>
 
-              {!servicoSelecionado ? (
-                <div style={{ padding: '1.5rem', textAlign: 'center', color: '#64748B', fontSize: '0.9rem' }}>
-                  Selecione um serviço no Passo 1 acima para configurar o cálculo.
-                </div>
-              ) : servicoSelecionado.tipoCalculo === 'METRAGEM' ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-                  {/* Info do Material vinculado ao Serviço */}
-                  <div
-                    style={{
-                      backgroundColor: '#F8FAFC',
-                      border: '1px solid #E2E8F0',
-                      borderRadius: '8px',
-                      padding: '0.85rem 1rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', color: '#334155' }}>
-                      <Ruler size={17} color="#009FE3" />
-                      <span>
-                        Material do serviço:{' '}
-                        <strong style={{ color: '#0F172A' }}>
-                          {servicoSelecionado.material?.nome || 'Não vinculado'}
-                        </strong>
-                      </span>
-                    </div>
-                    {servicoSelecionado.material && (
-                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0284C7' }}>
-                        {formatarMoeda(servicoSelecionado.material.custo)} por {servicoSelecionado.material.unidadeMedida}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Botões de Medidas Rápidas */}
-                  <div>
-                    <span style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748B', marginBottom: '0.45rem', textTransform: 'uppercase' }}>
-                      Tamanhos frequentes (clique para preencher):
-                    </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                      {MEDIDAS_RAPIDAS.map((m) => {
-                        const selecionado = largura === m.largura && altura === m.altura;
-                        return (
-                          <button
-                            key={m.rotulo}
-                            type="button"
-                            onClick={() => {
-                              setLargura(m.largura);
-                              setAltura(m.altura);
-                            }}
-                            style={{
-                              padding: '0.4rem 0.75rem',
-                              borderRadius: '999px',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              border: selecionado ? '1.5px solid #009FE3' : '1px solid #CBD5E1',
-                              backgroundColor: selecionado ? '#E0F2FE' : '#FFFFFF',
-                              color: selecionado ? '#0284C7' : '#334155',
-                            }}
-                          >
-                            {m.rotulo}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Inputs de Largura e Altura */}
-                  <div className="dimensions-input-grid">
-                    <div>
-                      <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.35rem' }}>
-                        Largura (metros) *
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="Ex: 2.0"
-                        className="header-search"
-                        style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
-                        value={largura}
-                        onChange={(e) => setLargura(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.35rem' }}>
-                        Altura (metros) *
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="Ex: 1.5"
-                        className="header-search"
-                        style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
-                        value={altura}
-                        onChange={(e) => setAltura(e.target.value)}
-                      />
-                    </div>
-
-                    <div
-                      style={{
-                        backgroundColor: '#F0F9FF',
-                        border: '1px solid #BAE6FD',
-                        borderRadius: '8px',
-                        padding: '0.6rem 0.85rem',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
-                        Área Total
-                      </div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0F172A' }}>
-                        {areaCalculadaM2.toFixed(2)} m²
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                /* Visualização da Ficha Técnica para Serviços por Composição */
+              <div className="dimensions-input-grid" style={{ marginBottom: '0.9rem' }}>
                 <div>
-                  {loadingDetalheServico ? (
-                    <div style={{ padding: '1.5rem', textAlign: 'center', color: '#64748B', fontSize: '0.875rem' }}>
-                      Carregando ficha técnica da composição...
-                    </div>
-                  ) : itensComposicao.length === 0 ? (
-                    <div
-                      style={{
-                        backgroundColor: '#FFFBEB',
-                        color: '#92400E',
-                        padding: '1rem 1.15rem',
-                        borderRadius: '8px',
-                        border: '1px solid #FDE68A',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '1rem',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.875rem' }}>
-                        <Layers size={18} style={{ flexShrink: 0 }} />
-                        <span>
-                          Este serviço por composição ainda não possui materiais cadastrados na ficha técnica.
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn-dark"
-                        style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem' }}
-                        onClick={() => navigate('/services')}
-                      >
-                        Configurar em Serviços →
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ border: '1px solid #E2E8F0', borderRadius: '8px', overflow: 'hidden' }}>
-                      <table className="dashboard-table" style={{ margin: 0 }}>
-                        <thead>
-                          <tr>
-                            <th>Insumo / Material</th>
-                            <th>Quantidade</th>
-                            <th>Custo Unit.</th>
-                            <th style={{ textAlign: 'right' }}>Subtotal</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {itensComposicao.map((item, idx) => {
-                            const custoUnit = item.material?.custo || 0;
-                            const sub = item.quantidade * custoUnit;
-                            return (
-                              <tr key={item.id || idx}>
-                                <td style={{ fontWeight: 600 }}>{item.material?.nome || `Material #${item.materialId}`}</td>
-                                <td>
-                                  {item.quantidade} {item.material?.unidadeMedida || 'un'}
-                                </td>
-                                <td>{formatarMoeda(custoUnit)}</td>
-                                <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatarMoeda(sub)}</td>
-                              </tr>
-                            );
-                          })}
-                          {custoMaoDeObraComposicao > 0 && (
-                            <tr style={{ backgroundColor: '#F8FAFC' }}>
-                              <td colSpan={3} style={{ fontSize: '0.825rem', color: '#475569' }}>
-                                Tempo de operação ({servicoDetalhado?.tempoOperacaoHoras}h × {formatarMoeda(servicoDetalhado?.custoHoraOperacao || 0)}/h)
-                              </td>
-                              <td style={{ textAlign: 'right', fontWeight: 600 }}>
-                                {formatarMoeda(custoMaoDeObraComposicao)}
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                  <label className="cost-field-label">Nº da Proposta (Opcional)</label>
+                  <input
+                    type="text"
+                    className="header-search"
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    value={numeroProposta}
+                    onChange={(e) => setNumeroProposta(e.target.value)}
+                    placeholder="Ex: 2911/1 (ou automático)"
+                  />
                 </div>
-              )}
+                <div>
+                  <label className="cost-field-label">Status Comercial / Produção</label>
+                  <select
+                    className="header-search"
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', appearance: 'auto' }}
+                    value={statusOrcamento}
+                    onChange={(e) => setStatusOrcamento(e.target.value as StatusOrcamento)}
+                  >
+                    {LISTA_STATUS_ORCAMENTO.map((st) => (
+                      <option key={st} value={st}>
+                        {STATUS_ORCAMENTO_META[st].rotulo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="cost-field-label">Validade até</label>
+                  <input
+                    type="date"
+                    className="header-search"
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    value={validadeAte}
+                    onChange={(e) => setValidadeAte(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="commercial-two-col" style={{ marginBottom: '0.9rem' }}>
+                <div>
+                  <label className="cost-field-label">Condições de Pagamento</label>
+                  <input
+                    type="text"
+                    className="header-search"
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    value={condicaoPagamento}
+                    onChange={(e) => setCondicaoPagamento(e.target.value)}
+                    placeholder="Ex: 50% entrada / 50% na entrega"
+                  />
+                </div>
+                <div>
+                  <label className="cost-field-label">Prazo de Entrega</label>
+                  <input
+                    type="text"
+                    className="header-search"
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    value={prazoEntrega}
+                    onChange={(e) => setPrazoEntrega(e.target.value)}
+                    placeholder="Ex: 10 dias úteis após aprovação"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="cost-field-label">Observações Comerciais</label>
+                <textarea
+                  rows={2}
+                  className="header-search"
+                  style={{
+                    width: '100%',
+                    padding: '0.65rem 0.85rem',
+                    backgroundColor: '#FFFFFF',
+                    height: 'auto',
+                    resize: 'vertical',
+                    fontFamily: 'inherit',
+                  }}
+                  value={observacoes}
+                  onChange={(e) => setObservacoes(e.target.value)}
+                  placeholder="Ex: Instalação inclusa em horário comercial. Garantia de 12 meses para estrutura metálica."
+                />
+              </div>
             </div>
 
-            {/* PASSO 3: Cliente (Opcional) */}
+            {/* CLIENTE (OPCIONAL) */}
             <div className="dashboard-card" style={{ padding: '1.5rem 1.75rem' }}>
               <div
                 style={{
@@ -772,8 +1325,8 @@ export const BudgetCalculator: React.FC = () => {
                   </div>
                 </div>
 
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   className="btn-outline-figma"
                   onClick={() => setModalClienteAberto(true)}
                   style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
@@ -803,9 +1356,27 @@ export const BudgetCalculator: React.FC = () => {
           <div style={{ position: 'sticky', top: '1.5rem' }}>
             <div className="proposal-summary-card">
               <div className="proposal-summary-tag">RESUMO DO ORÇAMENTO</div>
-              <h2 className="proposal-summary-title">
-                {orcamentoIdParam ? `Proposta #${String(orcamentoIdParam).padStart(4, '0')}` : 'Nova Proposta'}
-              </h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
+                <h2 className="proposal-summary-title" style={{ margin: 0 }}>
+                  {numeroProposta.trim()
+                    ? `Proposta ${numeroProposta.trim()}`
+                    : orcamentoIdParam
+                    ? `Proposta #${String(orcamentoIdParam).padStart(4, '0')}`
+                    : 'Nova Proposta'}
+                </h2>
+                <span
+                  style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '999px',
+                    backgroundColor: STATUS_ORCAMENTO_META[statusOrcamento].corFundo,
+                    color: STATUS_ORCAMENTO_META[statusOrcamento].corTexto,
+                  }}
+                >
+                  {STATUS_ORCAMENTO_META[statusOrcamento].rotulo}
+                </span>
+              </div>
 
               <div className="proposal-summary-client-label">CLIENTE</div>
               <div className="proposal-summary-client-name">
@@ -814,74 +1385,130 @@ export const BudgetCalculator: React.FC = () => {
 
               <div className="proposal-divider"></div>
 
-              <div className="proposal-item-row">
-                <span style={{ color: '#94A3B8' }}>Serviço</span>
-                <span style={{ fontWeight: 600, textAlign: 'right' }}>
-                  {servicoSelecionado?.nome || 'Não selecionado'}
-                </span>
-              </div>
-
-              <div className="proposal-item-row">
-                <span style={{ color: '#94A3B8' }}>Tipo de cálculo</span>
-                <span style={{ fontWeight: 600 }}>
-                  {servicoSelecionado?.tipoCalculo === 'METRAGEM'
-                    ? 'Por Metragem (m²)'
-                    : servicoSelecionado?.tipoCalculo === 'COMPOSICAO'
-                    ? 'Por Composição'
-                    : '—'}
-                </span>
-              </div>
-
-              {servicoSelecionado?.tipoCalculo === 'METRAGEM' ? (
+              {modoCalculadora === 'RAPIDO' ? (
                 <>
                   <div className="proposal-item-row">
-                    <span style={{ color: '#94A3B8' }}>Dimensões</span>
-                    <span style={{ fontWeight: 600 }}>
-                      {largNum > 0 && altNum > 0
-                        ? `${largNum}m × ${altNum}m (${areaCalculadaM2.toFixed(2)} m²)`
-                        : 'Informe largura e altura'}
+                    <span style={{ color: '#94A3B8' }}>Serviço</span>
+                    <span style={{ fontWeight: 600, textAlign: 'right' }}>
+                      {servicoSelecionado?.nome || 'Não selecionado'}
                     </span>
                   </div>
-                  {servicoSelecionado.material && (
-                    <div className="proposal-item-row">
-                      <span style={{ color: '#94A3B8' }}>Custo do material</span>
-                      <span style={{ fontWeight: 600 }}>
-                        {formatarMoeda(servicoSelecionado.material.custo)} / m²
-                      </span>
-                    </div>
+                  <div className="proposal-item-row">
+                    <span style={{ color: '#94A3B8' }}>Tipo de cálculo</span>
+                    <span style={{ fontWeight: 600 }}>
+                      {servicoSelecionado?.tipoCalculo === 'METRAGEM'
+                        ? 'Por Metragem (m²)'
+                        : servicoSelecionado?.tipoCalculo === 'COMPOSICAO'
+                        ? 'Por Composição'
+                        : '—'}
+                    </span>
+                  </div>
+                  {servicoSelecionado?.tipoCalculo === 'METRAGEM' ? (
+                    <>
+                      <div className="proposal-item-row">
+                        <span style={{ color: '#94A3B8' }}>Dimensões</span>
+                        <span style={{ fontWeight: 600 }}>
+                          {largNum > 0 && altNum > 0
+                            ? `${largNum}m × ${altNum}m (${areaCalculadaM2.toFixed(2)} m²)`
+                            : 'Informe largura e altura'}
+                        </span>
+                      </div>
+                      {servicoSelecionado.material && (
+                        <div className="proposal-item-row">
+                          <span style={{ color: '#94A3B8' }}>Custo do material</span>
+                          <span style={{ fontWeight: 600 }}>
+                            {formatarMoeda(servicoSelecionado.material.custo)} / m²
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="proposal-item-row">
+                        <span style={{ color: '#94A3B8' }}>Insumos da composição</span>
+                        <span style={{ fontWeight: 600 }}>{formatarMoeda(subtotalMateriaisComposicao)}</span>
+                      </div>
+                      <div className="proposal-item-row">
+                        <span style={{ color: '#94A3B8' }}>Operação / Mão de obra</span>
+                        <span style={{ fontWeight: 600 }}>{formatarMoeda(custoMaoDeObraComposicao)}</span>
+                      </div>
+                    </>
                   )}
                 </>
               ) : (
                 <>
                   <div className="proposal-item-row">
-                    <span style={{ color: '#94A3B8' }}>Insumos da composição</span>
-                    <span style={{ fontWeight: 600 }}>
-                      {formatarMoeda(subtotalMateriaisComposicao)}
+                    <span style={{ color: '#94A3B8' }}>Itens comerciais</span>
+                    <span style={{ fontWeight: 700 }}>
+                      {itensProposta.length} {itensProposta.length === 1 ? 'item' : 'itens'} ({formatarMoeda(totalItensComerciais)})
                     </span>
+                  </div>
+                </>
+              )}
+
+              {temDados4Blocos && (
+                <>
+                  <div className="proposal-divider"></div>
+                  <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#FBBF24', letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
+                    PLANILHA INTERNA (4 BLOCOS)
                   </div>
                   <div className="proposal-item-row">
-                    <span style={{ color: '#94A3B8' }}>Operação / Mão de obra</span>
-                    <span style={{ fontWeight: 600 }}>
-                      {formatarMoeda(custoMaoDeObraComposicao)}
+                    <span style={{ color: '#94A3B8' }}>1. Materiais</span>
+                    <span>{formatarMoeda(resumo4BlocosEfetivo.totalMaterial)}</span>
+                  </div>
+                  <div className="proposal-item-row">
+                    <span style={{ color: '#94A3B8' }}>2. Pessoal</span>
+                    <span>{formatarMoeda(resumo4BlocosEfetivo.totalPessoal)}</span>
+                  </div>
+                  <div className="proposal-item-row">
+                    <span style={{ color: '#94A3B8' }}>3. Equip. + Desp. Fixas</span>
+                    <span>{formatarMoeda(resumo4BlocosEfetivo.totalEquipamentosFixas)}</span>
+                  </div>
+                  <div className="proposal-item-row">
+                    <span style={{ color: '#94A3B8' }}>4. Margem Líquida</span>
+                    <span style={{ color: resumo4BlocosEfetivo.margemLiquida >= 0 ? '#4ADE80' : '#F87171', fontWeight: 600 }}>
+                      {formatarMoeda(resumo4BlocosEfetivo.margemLiquida)}
                     </span>
                   </div>
+                </>
+              )}
+
+              {(validadeAte || prazoEntrega) && (
+                <>
+                  <div className="proposal-divider"></div>
+                  {validadeAte && (
+                    <div className="proposal-item-row" style={{ fontSize: '0.8rem' }}>
+                      <span style={{ color: '#94A3B8', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <Calendar size={13} /> Validade
+                      </span>
+                      <span>{validadeAte.split('-').reverse().join('/')}</span>
+                    </div>
+                  )}
+                  {prazoEntrega && (
+                    <div className="proposal-item-row" style={{ fontSize: '0.8rem' }}>
+                      <span style={{ color: '#94A3B8' }}>Prazo</span>
+                      <span style={{ textAlign: 'right', maxWidth: '60%' }}>{prazoEntrega}</span>
+                    </div>
+                  )}
                 </>
               )}
 
               <div className="proposal-divider"></div>
 
               <div className="proposal-total-row">
-                <span className="proposal-total-label">Custo Total Calculado</span>
+                <span className="proposal-total-label">
+                  {modoCalculadora === 'COMPLETO' ? 'Valor Total da Proposta' : 'Custo Total Calculado'}
+                </span>
                 <span className="proposal-total-value" style={{ color: '#38BDF8' }}>
-                  {calculando
+                  {calculando || calculando4BlocosApi
                     ? 'Calculando...'
-                    : custoCalculado != null
-                    ? formatarMoeda(custoCalculado)
+                    : valorTotalExibido != null
+                    ? formatarMoeda(valorTotalExibido)
                     : '—'}
                 </span>
               </div>
 
-              {erroCalculo && (
+              {erroCalculo && modoCalculadora === 'RAPIDO' && (
                 <div
                   style={{
                     backgroundColor: 'rgba(239, 68, 68, 0.15)',
@@ -898,23 +1525,21 @@ export const BudgetCalculator: React.FC = () => {
                 </div>
               )}
 
-              {/* Botão Principal: Registrar Orçamento */}
               <button
                 type="button"
                 className="btn-cyan"
                 onClick={() => handleSalvar(false)}
-                disabled={salvando || calculando || custoCalculado == null}
+                disabled={salvando || calculando || (modoCalculadora === 'RAPIDO' && valorTotalExibido == null)}
                 style={{ width: '100%', marginBottom: '0.75rem' }}
               >
                 <Calculator size={17} />
                 {salvando
                   ? 'Salvando...'
                   : orcamentoIdParam
-                  ? 'Salvar e Registrar Orçamento'
+                  ? 'Salvar e Atualizar Proposta'
                   : 'Registrar Orçamento'}
               </button>
 
-              {/* Botão Secundário: Salvar como Rascunho */}
               <button
                 type="button"
                 onClick={() => handleSalvar(true)}
@@ -945,7 +1570,7 @@ export const BudgetCalculator: React.FC = () => {
 
       {/* Modal para Cadastro Rápido de Cliente */}
       {modalClienteAberto && (
-        <div 
+        <div
           style={{
             position: 'fixed',
             inset: 0,
@@ -957,14 +1582,14 @@ export const BudgetCalculator: React.FC = () => {
             padding: '1rem',
           }}
         >
-          <div 
-            className="dashboard-card" 
+          <div
+            className="dashboard-card"
             style={{ width: '100%', maxWidth: '480px', margin: 0, boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>Cadastrar Novo Cliente</h3>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 aria-label="Fechar modal de cadastro de cliente"
                 onClick={() => setModalClienteAberto(false)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', opacity: 0.7 }}
@@ -974,7 +1599,7 @@ export const BudgetCalculator: React.FC = () => {
             </div>
 
             {erroModalCliente && (
-              <div 
+              <div
                 style={{
                   backgroundColor: '#fee2e2',
                   color: '#b91c1c',
@@ -993,7 +1618,7 @@ export const BudgetCalculator: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, marginBottom: '0.35rem' }}>
                   Nome do Cliente *
                 </label>
-                <input 
+                <input
                   type="text"
                   placeholder="Ex: Ana Clara Studio"
                   className="header-search"
@@ -1008,7 +1633,7 @@ export const BudgetCalculator: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, marginBottom: '0.35rem' }}>
                   Telefone / WhatsApp
                 </label>
-                <input 
+                <input
                   type="text"
                   placeholder="(85) 99999-9999"
                   className="header-search"
@@ -1022,7 +1647,7 @@ export const BudgetCalculator: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, marginBottom: '0.35rem' }}>
                   E-mail
                 </label>
-                <input 
+                <input
                   type="email"
                   placeholder="cliente@email.com"
                   className="header-search"
@@ -1033,18 +1658,14 @@ export const BudgetCalculator: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.75rem' }}>
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   className="btn-outline-figma"
                   onClick={() => setModalClienteAberto(false)}
                 >
                   Cancelar
                 </button>
-                <button 
-                  type="submit" 
-                  className="btn-dark"
-                  disabled={salvandoCliente}
-                >
+                <button type="submit" className="btn-dark" disabled={salvandoCliente}>
                   {salvandoCliente ? 'Salvando...' : 'Salvar Cliente'}
                 </button>
               </div>
@@ -1055,3 +1676,5 @@ export const BudgetCalculator: React.FC = () => {
     </DashboardLayout>
   );
 };
+
+export default BudgetCalculator;
