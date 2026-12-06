@@ -34,6 +34,10 @@ public class TratadorDeErros {
                 mensagem = "Já existe um material com este nome.";
             } else if (detalhe.contains("cliente_email_key")) {
                 mensagem = "Já existe um cliente com este e-mail.";
+            } else if (detalhe.contains("equipamento_nome_key")) {
+                mensagem = "Já existe um equipamento com este nome.";
+            } else if (detalhe.contains("despesa_fixa_nome_key")) {
+                mensagem = "Já existe uma despesa fixa com este nome.";
             }
         }
         return resposta(409, mensagem);

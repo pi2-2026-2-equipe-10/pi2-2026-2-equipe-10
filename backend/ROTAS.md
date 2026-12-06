@@ -26,18 +26,23 @@
 
 | Verbo | Caminho | Auth | Requisito | Descrição |
 |-------|---------|:----:|-----------|-----------|
-| GET | `/funcionarios` | — | RF013 | Lista funcionários ativos para a tela inicial |
-| POST | `/funcionarios` | 🔒 (Admin) | RF012 | Cadastra funcionário (exclusivo para Administrador; retorna 403 para Funcionário) |
+| GET | `/funcionarios` | — | RF013 | Lista funcionários ativos para a tela inicial (sem senha nem custo/hora) |
+| GET | `/funcionarios/todos` | 🔒 (Admin) | RF012 | Lista todos os funcionários (ativos e inativos) com `custoHora` (403 para Funcionário) |
+| POST | `/funcionarios` | 🔒 (Admin) | RF012 | Cadastra funcionário com perfil e `custoHora` (exclusivo para Administrador; 403 para Funcionário) |
+| PUT | `/funcionarios/:id` | 🔒 (Admin) | RF012 | Edita nome, perfil, `ativo`, `custoHora` e opcionalmente `senha` (exclusivo para Administrador) |
 | POST | `/login` | — | RF013 | Autentica o funcionário e devolve o token JWT com perfil |
 | GET | `/materiais` | 🔒 | RF002 | Lista materiais |
 | GET | `/materiais/:id` | 🔒 | RF002 | Consulta um material |
 | POST | `/materiais` | 🔒 | RF001 | Cadastra material |
 | PUT | `/materiais/:id` | 🔒 | RF002 | Edita material |
 | GET | `/clientes` | 🔒 | RF003 | Lista clientes |
+| GET | `/clientes/:id` | 🔒 | RF003 | Consulta um cliente |
 | POST | `/clientes` | 🔒 | RF003 | Cadastra cliente |
+| PUT | `/clientes/:id` | 🔒 | RF003 | Edita cliente |
 | GET | `/servicos` | 🔒 | RF004 | Lista serviços |
 | GET | `/servicos/:id` | 🔒 | RF004/RF005 | Consulta serviço com material e composição |
 | POST | `/servicos` | 🔒 | RF004 | Cadastra serviço |
+| PUT | `/servicos/:id` | 🔒 | RF004 | Edita nome, tipo de cálculo e material vinculado do serviço |
 | PUT | `/servicos/:id/composicao` | 🔒 | RF005 | Configura a composição do serviço |
 | POST | `/orcamentos/calcular` | 🔒 | RF006/RF007 | Calcula o custo sem gravar |
 | GET | `/orcamentos` | 🔒 | RF009 | Lista orçamentos |
@@ -47,6 +52,15 @@
 | GET | `/planejamento` | 🔒 | RF010 | Agenda semanal agrupada por dia |
 | POST | `/atividades` | 🔒 | RF011 | Registra atividade em um dia |
 | PUT | `/atividades/:id` | 🔒 | RF011 | Edita atividade |
+| DELETE | `/atividades/:id` | 🔒 | RF011 | Remove uma atividade do planejamento |
+| GET | `/equipamentos` | 🔒 | Custos | Lista equipamentos de produção (`?apenasAtivos=true` opcional) |
+| GET | `/equipamentos/:id` | 🔒 | Custos | Consulta um equipamento |
+| POST | `/equipamentos` | 🔒 | Custos | Cadastra equipamento com `custoHora` |
+| PUT | `/equipamentos/:id` | 🔒 | Custos | Edita equipamento (`nome`, `custoHora`, `ativo`) |
+| GET | `/despesas-fixas` | 🔒 | Custos | Lista despesas fixas rateadas por hora (`?apenasAtivos=true` opcional) |
+| GET | `/despesas-fixas/:id` | 🔒 | Custos | Consulta uma despesa fixa |
+| POST | `/despesas-fixas` | 🔒 | Custos | Cadastra despesa fixa com `custoHora` |
+| PUT | `/despesas-fixas/:id` | 🔒 | Custos | Edita despesa fixa (`nome`, `custoHora`, `ativo`) |
 
 ---
 
@@ -562,6 +576,80 @@ Exemplo: `GET /planejamento?inicio=2026-09-21`
 **Retorna (200):** `{ "id", "titulo", "descricao", "data" }` atualizado.
 
 **Erros:** `400` (dados inválidos); `404` (atividade não existe).
+
+---
+
+### DELETE `/atividades/:id`
+
+**O que faz:** exclui uma atividade agendada no planejamento semanal.
+
+**Recebe:** `id` na URL.
+
+**Retorna (204):** sem corpo.
+
+**Erros:** `400` (`id` inválido); `404` (atividade não encontrada).
+
+---
+
+## 7. Gestão de Equipe (Admin), Equipamentos e Despesas Fixas 🔒
+
+### GET `/funcionarios/todos` 🔒 (Admin)
+
+**O que faz:** lista todos os funcionários (ativos e inativos) incluindo `custoHora`. Restrito ao perfil `ADMINISTRADOR`.
+
+**Retorna (200):**
+```json
+[
+  { "id": 1, "nome": "Ana Beatriz Souza", "perfil": "ADMINISTRADOR", "ativo": true, "custoHora": 20.0 }
+]
+```
+
+**Erros:** `401` (sem token); `403` (usuário com perfil `FUNCIONARIO`).
+
+---
+
+### PUT `/funcionarios/:id` 🔒 (Admin)
+
+**O que faz:** atualiza `nome`, `perfil`, `ativo`, `custoHora` e opcionalmente `senha` de um colaborador. Restrito ao perfil `ADMINISTRADOR`.
+
+**Recebe (corpo):** `{ "nome", "perfil", "ativo", "custoHora", "senha" (opcional) }`
+
+**Retorna (200):** objeto `Funcionario` atualizado (sem senha).
+
+**Erros:** `400`, `401`, `403`, `404`.
+
+---
+
+### GET `/equipamentos`, POST `/equipamentos`, PUT `/equipamentos/:id` 🔒
+
+**O que faz:** gerencia equipamentos de produção e suas taxas em `R$/h` (ex.: `COMPUTADORES`, `PLOTERS`, `ROUTER`, `GRAV. LASER`, `SERRALHERIA`, `SAVEIRO`).
+
+**Corpo (`POST`/`PUT`):**
+```json
+{ "nome": "PLOTTER UV", "custoHora": 135.0, "ativo": true }
+```
+
+**Retorna:** `200` / `201` com `{ "id", "nome", "custoHora", "ativo" }`. **Erros:** `400`, `404`, `409` (nome duplicado).
+
+---
+
+### GET `/despesas-fixas`, POST `/despesas-fixas`, PUT `/despesas-fixas/:id` 🔒
+
+**O que faz:** gerencia despesas fixas rateadas por hora (ex.: `ENERGIA`, `AGUA`, `TELEFONE`, `ALUGUEL`, `CONTADOR`, `IMPOSTOS`).
+
+**Corpo (`POST`/`PUT`):**
+```json
+{ "nome": "INTERNET FIBRA", "custoHora": 3.5, "ativo": true }
+```
+
+**Retorna:** `200` / `201` com `{ "id", "nome", "custoHora", "ativo" }`. **Erros:** `400`, `404`, `409` (nome duplicado).
+
+---
+
+### PUT `/clientes/:id` e PUT `/servicos/:id` 🔒
+
+- **`PUT /clientes/:id`**: atualiza `{ "nome", "telefone", "email", "observacoes" }` (retorna `409` em caso de e-mail duplicado).
+- **`PUT /servicos/:id`**: atualiza `{ "nome", "tipoCalculo", "materialId" }` (`materialId` obrigatório se `METRAGEM`).
 
 ---
 

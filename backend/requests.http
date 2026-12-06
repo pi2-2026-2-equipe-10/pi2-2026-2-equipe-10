@@ -289,3 +289,44 @@ Content-Type: application/json
 ### 33 - Lista de orçamentos (200)
 GET {{url}}/orcamentos
 Authorization: Bearer {{token}}
+
+### 34 - Equipamentos cadastrados (200)
+GET {{url}}/equipamentos
+Authorization: Bearer {{token}}
+
+### 35 - Despesas fixas cadastradas (200)
+GET {{url}}/despesas-fixas
+Authorization: Bearer {{token}}
+
+### 36 - Listar todos os funcionários como Admin (200)
+GET {{url}}/funcionarios/todos
+Authorization: Bearer {{token}}
+
+### 37 - Listar todos os funcionários como Funcionário (403)
+GET {{url}}/funcionarios/todos
+Authorization: Bearer {{tokenFunc}}
+
+### 38 - Editar funcionário como Admin (200)
+PUT {{url}}/funcionarios/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Carlos Eduardo Lima", "perfil": "FUNCIONARIO", "ativo": true, "custoHora": 18.0 }
+
+### 39 - Editar cliente (200)
+PUT {{url}}/clientes/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "João Pedro Alves", "telefone": "(85) 99111-2233", "email": "joao.alves@email.com", "observacoes": "Atualizado" }
+
+### 40 - Editar serviço (200)
+PUT {{url}}/servicos/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Banner Lona 440g", "tipoCalculo": "METRAGEM", "materialId": 4 }
+
+### 41 - Criar e excluir atividade (201 -> 204)
+DELETE {{url}}/atividades/99999
+Authorization: Bearer {{token}}

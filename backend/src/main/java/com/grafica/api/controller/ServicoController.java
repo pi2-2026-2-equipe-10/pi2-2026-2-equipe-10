@@ -215,6 +215,64 @@ public class ServicoController {
         return buscar(String.valueOf(novoId));
     }
 
+    @PutMapping("/{id}")
+    @Operation(summary = "Editar serviço personalizado (RF004)", description = "Atualiza nome, tipo de cálculo e material vinculado de um serviço existente.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Serviço atualizado com sucesso"),
+            @ApiResponse(responseCode = "400", description = "Dados inválidos"),
+            @ApiResponse(responseCode = "404", description = "Serviço ou material não encontrado")
+    })
+    public Servico atualizar(@PathVariable String id, @RequestBody(required = false) Map<String, Object> corpo) {
+        Servico existente = buscar(id);
+
+        Object nome = corpo == null ? null : corpo.get("nome");
+        Object tipoCalculo = corpo == null ? null : corpo.get("tipoCalculo");
+        Object materialId = corpo == null ? null : corpo.get("materialId");
+
+        if (!Validacao.textoObrigatorio(nome)) {
+            throw new ApiException(400, "O campo 'nome' é obrigatório.");
+        }
+        if (!Validacao.textoObrigatorio(tipoCalculo)) {
+            throw new ApiException(400, "O campo 'tipoCalculo' é obrigatório ('METRAGEM' ou 'COMPOSICAO').");
+        }
+
+        String tipo = ((String) tipoCalculo).trim().toUpperCase();
+        if (!"METRAGEM".equals(tipo) && !"COMPOSICAO".equals(tipo)) {
+            throw new ApiException(400, "Tipo de cálculo inválido. Use 'METRAGEM' ou 'COMPOSICAO'.");
+        }
+
+        Integer matId = null;
+        if ("METRAGEM".equals(tipo)) {
+            Double matNum = Validacao.numeroPositivo(materialId);
+            if (matNum == null || matNum != Math.floor(matNum)) {
+                throw new ApiException(400, "O campo 'materialId' é obrigatório para serviços do tipo METRAGEM.");
+            }
+            boolean matExiste = jdbc.sql("SELECT COUNT(*) FROM material WHERE id = :id")
+                    .param("id", matNum.intValue())
+                    .query(Integer.class)
+                    .single() > 0;
+            if (!matExiste) {
+                throw new ApiException(404, "Material informado não encontrado.");
+            }
+            matId = matNum.intValue();
+        }
+
+        String nomeLimpo = ((String) nome).trim();
+
+        jdbc.sql("""
+                UPDATE servico
+                SET nome = :nome, tipo_calculo = :tipo::tipo_calculo_enum, material_id = :materialId
+                WHERE id = :id
+                """)
+                .param("nome", nomeLimpo)
+                .param("tipo", tipo)
+                .param("materialId", matId)
+                .param("id", existente.id())
+                .update();
+
+        return buscar(String.valueOf(existente.id()));
+    }
+
     // PUT /servicos/{id}/composicao (RF005, RN-01, RN-02)
     @PutMapping("/{id}/composicao")
     @Transactional

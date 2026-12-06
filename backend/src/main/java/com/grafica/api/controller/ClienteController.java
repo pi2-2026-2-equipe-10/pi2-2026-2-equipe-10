@@ -84,9 +84,9 @@ public class ClienteController {
         }
 
         String nomeLimpo = ((String) nome).trim();
-        String telLimpo = telefone != null ? ((String) telefone).trim() : null;
-        String emailLimpo = email != null ? ((String) email).trim() : null;
-        String obsLimpa = observacoes != null ? ((String) observacoes).trim() : null;
+        String telLimpo = textoOpcional(telefone);
+        String emailLimpo = textoOpcional(email);
+        String obsLimpa = textoOpcional(observacoes);
 
         int novoId = jdbc.sql("""
                 INSERT INTO cliente (nome, telefone, email, observacoes)
@@ -100,5 +100,54 @@ public class ClienteController {
                 .single();
 
         return new Cliente(novoId, nomeLimpo, telLimpo, emailLimpo, obsLimpa);
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Editar cliente (RF003)", description = "Atualiza os dados de um cliente existente mantendo validação de nome obrigatório e e-mail único.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Cliente atualizado com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID ou dados inválidos"),
+            @ApiResponse(responseCode = "404", description = "Cliente não encontrado"),
+            @ApiResponse(responseCode = "409", description = "E-mail já utilizado por outro cliente")
+    })
+    public Cliente atualizar(@PathVariable String id, @RequestBody(required = false) Map<String, Object> corpo) {
+        Cliente existente = buscar(id);
+
+        Object nome = corpo == null ? null : corpo.get("nome");
+        Object telefone = corpo == null ? null : corpo.get("telefone");
+        Object email = corpo == null ? null : corpo.get("email");
+        Object observacoes = corpo == null ? null : corpo.get("observacoes");
+
+        if (!Validacao.textoObrigatorio(nome)) {
+            throw new ApiException(400, "O campo 'nome' é obrigatório.");
+        }
+
+        String nomeLimpo = ((String) nome).trim();
+        String telLimpo = textoOpcional(telefone);
+        String emailLimpo = textoOpcional(email);
+        String obsLimpa = textoOpcional(observacoes);
+
+        jdbc.sql("""
+                UPDATE cliente
+                SET nome = :nome, telefone = :telefone, email = :email, observacoes = :obs
+                WHERE id = :id
+                """)
+                .param("nome", nomeLimpo)
+                .param("telefone", telLimpo)
+                .param("email", emailLimpo)
+                .param("obs", obsLimpa)
+                .param("id", existente.id())
+                .update();
+
+        return new Cliente(existente.id(), nomeLimpo, telLimpo, emailLimpo, obsLimpa);
+    }
+
+    private static String textoOpcional(Object valor) {
+        if (valor == null) return null;
+        if (!(valor instanceof String s)) {
+            throw new ApiException(400, "Campos de texto opcionais devem ser enviados como texto.");
+        }
+        String limpo = s.trim();
+        return limpo.isEmpty() ? null : limpo;
     }
 }

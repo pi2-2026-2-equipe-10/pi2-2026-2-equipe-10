@@ -4,6 +4,7 @@ import com.grafica.api.model.Funcionario;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -25,29 +26,32 @@ public class FuncionarioRepository {
     }
 
     private static Funcionario mapear(ResultSet rs, int i) throws SQLException {
+        BigDecimal custoHoraBd = rs.getBigDecimal("custo_hora");
+        Double custoHora = custoHoraBd != null ? custoHoraBd.doubleValue() : null;
         return new Funcionario(
                 rs.getInt("id"),
                 rs.getString("nome"),
                 rs.getString("perfil"),
-                rs.getBoolean("ativo"));
+                rs.getBoolean("ativo"),
+                custoHora);
     }
 
     // Só ativos, em ordem alfabética (lista da tela de login)
     public List<Funcionario> listarAtivos() {
-        return jdbc.sql("SELECT id, nome, perfil, ativo FROM funcionario WHERE ativo = TRUE ORDER BY nome")
+        return jdbc.sql("SELECT id, nome, perfil, ativo, custo_hora FROM funcionario WHERE ativo = TRUE ORDER BY nome")
                 .query(FuncionarioRepository::mapear)
                 .list();
     }
 
-    // Ativos e inativos (gestão de funcionários)
+    // Ativos e inativos (gestão de funcionários — exclusivo para ADMINISTRADOR)
     public List<Funcionario> listarTodos() {
-        return jdbc.sql("SELECT id, nome, perfil, ativo FROM funcionario ORDER BY nome")
+        return jdbc.sql("SELECT id, nome, perfil, ativo, custo_hora FROM funcionario ORDER BY nome")
                 .query(FuncionarioRepository::mapear)
                 .list();
     }
 
     public Optional<Funcionario> buscarPorId(int id) {
-        return jdbc.sql("SELECT id, nome, perfil, ativo FROM funcionario WHERE id = :id")
+        return jdbc.sql("SELECT id, nome, perfil, ativo, custo_hora FROM funcionario WHERE id = :id")
                 .param("id", id)
                 .query(FuncionarioRepository::mapear)
                 .optional();
@@ -66,28 +70,31 @@ public class FuncionarioRepository {
     }
 
     // Recebe a senha JÁ em hash BCrypt; devolve o id gerado
-    public int cadastrar(String nome, String senhaHash, boolean ativo, String perfil) {
+    public int cadastrar(String nome, String senhaHash, boolean ativo, String perfil, BigDecimal custoHora) {
         return jdbc.sql("""
-                INSERT INTO funcionario (nome, senha_hash, ativo, perfil)
-                VALUES (:nome, :hash, :ativo, :perfil) RETURNING id
+                INSERT INTO funcionario (nome, senha_hash, ativo, perfil, custo_hora)
+                VALUES (:nome, :hash, :ativo, :perfil, :custoHora) RETURNING id
                 """)
                 .param("nome", nome)
                 .param("hash", senhaHash)
                 .param("ativo", ativo)
                 .param("perfil", perfil)
+                .param("custoHora", custoHora)
                 .query(Integer.class)
                 .single();
     }
 
-    // Atualiza nome, situação e perfil; devolve false se o id não existe
-    public boolean atualizar(int id, String nome, boolean ativo, String perfil) {
+    // Atualiza nome, situação, perfil e custo_hora; devolve false se o id não existe
+    public boolean atualizar(int id, String nome, boolean ativo, String perfil, BigDecimal custoHora) {
         int linhas = jdbc.sql("""
-                UPDATE funcionario SET nome = :nome, ativo = :ativo, perfil = :perfil
+                UPDATE funcionario
+                SET nome = :nome, ativo = :ativo, perfil = :perfil, custo_hora = :custoHora
                 WHERE id = :id
                 """)
                 .param("nome", nome)
                 .param("ativo", ativo)
                 .param("perfil", perfil)
+                .param("custoHora", custoHora)
                 .param("id", id)
                 .update();
         return linhas > 0;

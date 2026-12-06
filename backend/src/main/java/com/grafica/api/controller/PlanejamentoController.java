@@ -192,4 +192,28 @@ public class PlanejamentoController {
 
         return new Atividade(idNum.intValue(), titulo, descricao, dataParsed.toString());
     }
+
+    // DELETE /atividades/{id} (RF011)
+    @DeleteMapping("/atividades/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Excluir atividade do planejamento (RF011)", description = "Remove uma atividade agendada na semana pelo seu ID.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Atividade removida com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "404", description = "Atividade não encontrada")
+    })
+    public void excluirAtividade(@PathVariable String id) {
+        Double idNum = Validacao.numeroPositivo(id);
+        if (idNum == null || idNum != Math.floor(idNum)) {
+            throw new ApiException(400, "O id informado na URL é inválido.");
+        }
+
+        int linhas = jdbc.sql("DELETE FROM atividade WHERE id = :id")
+                .param("id", idNum.intValue())
+                .update();
+
+        if (linhas == 0) {
+            throw new ApiException(404, "Atividade não encontrada.");
+        }
+    }
 }
