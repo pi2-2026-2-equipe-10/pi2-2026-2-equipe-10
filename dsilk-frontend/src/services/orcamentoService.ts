@@ -193,6 +193,34 @@ export interface CriarOrcamentoPayload {
   custosInternos?: CustoInternoOrcamento[];
 }
 
+export interface EmpresaProposta {
+  nome?: string | null;
+  cnpj?: string | null;
+  telefone?: string | null;
+  email?: string | null;
+  endereco?: string | null;
+}
+
+export interface PropostaCliente {
+  id: number;
+  empresa?: EmpresaProposta | null;
+  numero?: string | null;
+  status?: StatusOrcamento | string | null;
+  criadoEm: string;
+  emissao?: string | null;
+  validadeAte?: string | null;
+  condicaoPagamento?: string | null;
+  prazoEntrega?: string | null;
+  observacoes?: string | null;
+  custoTotal: number;
+  total?: number | null;
+  cliente?: Cliente | null;
+  servico?: Servico | null;
+  largura?: number | null;
+  altura?: number | null;
+  itens: ItemOrcamento[];
+}
+
 export interface Resumo4Blocos {
   totalMaterial: number;
   totalPessoal: number;
@@ -302,6 +330,89 @@ export const orcamentoService = {
   async atualizarStatus(id: number | string, status: StatusOrcamento): Promise<Orcamento> {
     const response = await api.patch<Orcamento>(`/orcamentos/${id}/status`, { status });
     return response.data;
+  },
+
+  /**
+   * Obtém a visão comercial segura (sem custos internos, salários ou margem) para PDF A4.
+   * Suporta o contrato de Backend 2 (emissao/total/empresa) e faz fallback para GET /orcamentos/:id.
+   */
+  async obterPropostaCliente(id: number | string): Promise<PropostaCliente> {
+    try {
+      const response = await api.get<Partial<PropostaCliente>>(`/orcamentos/${id}/proposta-cliente`);
+      const data = response.data;
+      const totalNormalizado = Number(data.total ?? data.custoTotal ?? 0);
+      let itensNormalizados = data.itens || [];
+
+      if (itensNormalizados.length === 0) {
+        const orc = await this.buscarPorId(id).catch(() => null);
+        itensNormalizados = [
+          {
+            codigo: orc?.servico ? `S${String(orc.servico.id).padStart(2, '0')}` : '01',
+            descricao: orc?.servico?.nome || 'Serviço gráfico personalizado',
+            largura: orc?.largura ?? null,
+            altura: orc?.altura ?? null,
+            quantidade: 1,
+            valorUnitario: totalNormalizado,
+            valorTotal: totalNormalizado,
+          },
+        ];
+      }
+
+      return {
+        id: Number(data.id ?? id),
+        empresa: data.empresa ?? null,
+        numero: data.numero ?? null,
+        status: data.status ?? null,
+        criadoEm: data.emissao || data.criadoEm || '',
+        emissao: data.emissao ?? null,
+        validadeAte: data.validadeAte ?? null,
+        condicaoPagamento: data.condicaoPagamento ?? 'Adiantamento de 50% / Saldo na entrega',
+        prazoEntrega: data.prazoEntrega ?? 'A combinar conforme produção',
+        observacoes: data.observacoes ?? null,
+        custoTotal: totalNormalizado,
+        total: totalNormalizado,
+        cliente: data.cliente
+          ? ({ ...data.cliente, id: data.cliente.id ?? 0 } as Cliente)
+          : null,
+        servico: data.servico ?? null,
+        largura: data.largura ?? null,
+        altura: data.altura ?? null,
+        itens: itensNormalizados,
+      };
+    } catch {
+      const orc = await this.buscarPorId(id);
+      const itensNorm: ItemOrcamento[] =
+        orc.itens && orc.itens.length > 0
+          ? orc.itens
+          : [
+              {
+                codigo: orc.servico ? `S${String(orc.servico.id).padStart(2, '0')}` : '01',
+                descricao: orc.servico?.nome || 'Serviço gráfico personalizado',
+                largura: orc.largura ?? null,
+                altura: orc.altura ?? null,
+                quantidade: 1,
+                valorUnitario: Number(orc.custoTotal ?? 0),
+                valorTotal: Number(orc.custoTotal ?? 0),
+              },
+            ];
+
+      return {
+        id: orc.id,
+        numero: orc.numero ?? null,
+        status: resolverStatusOrcamento(orc),
+        criadoEm: orc.criadoEm,
+        validadeAte: orc.validadeAte ?? null,
+        condicaoPagamento: orc.condicaoPagamento ?? 'Adiantamento de 50% / Saldo na entrega',
+        prazoEntrega: orc.prazoEntrega ?? 'A combinar conforme produção',
+        observacoes: orc.observacoes ?? null,
+        custoTotal: Number(orc.custoTotal ?? 0),
+        cliente: orc.cliente ?? null,
+        servico: orc.servico ?? null,
+        largura: orc.largura ?? null,
+        altura: orc.altura ?? null,
+        itens: itensNorm,
+      };
+    }
   },
 };
 

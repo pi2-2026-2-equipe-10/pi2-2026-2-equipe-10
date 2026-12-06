@@ -9,7 +9,8 @@ import {
   Layers, 
   Trash2, 
   X, 
-  CheckCircle
+  CheckCircle,
+  Edit3
 } from 'lucide-react';
 
 export const ServicesList: React.FC = () => {
@@ -48,6 +49,15 @@ export const ServicesList: React.FC = () => {
   const [custoHora, setCustoHora] = useState<string>('');
   const [erroModal, setErroModal] = useState<string | null>(null);
   const [salvandoComposicao, setSalvandoComposicao] = useState(false);
+
+  // Estado do Modal de Edição de Serviço (PUT /servicos/:id)
+  const [modalEditarAberto, setModalEditarAberto] = useState(false);
+  const [servicoParaEditarId, setServicoParaEditarId] = useState<number | null>(null);
+  const [editNome, setEditNome] = useState('');
+  const [editTipoCalculo, setEditTipoCalculo] = useState<'METRAGEM' | 'COMPOSICAO'>('METRAGEM');
+  const [editMaterialId, setEditMaterialId] = useState<number | ''>('');
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
+  const [erroEditar, setErroEditar] = useState<string | null>(null);
 
   const carregarDados = async () => {
     try {
@@ -151,17 +161,61 @@ export const ServicesList: React.FC = () => {
     setErroModal(null);
   };
 
-  // Acessibilidade: fechar modal de composição via tecla Escape
+  // Acessibilidade: fechar modais via tecla Escape
   useEffect(() => {
-    if (!modalComposicaoAberto) return;
+    if (!modalComposicaoAberto && !modalEditarAberto) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !salvandoComposicao) {
-        fecharModalComposicao();
+      if (e.key === 'Escape') {
+        if (modalComposicaoAberto && !salvandoComposicao) fecharModalComposicao();
+        if (modalEditarAberto && !salvandoEdicao) setModalEditarAberto(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalComposicaoAberto, salvandoComposicao]);
+  }, [modalComposicaoAberto, salvandoComposicao, modalEditarAberto, salvandoEdicao]);
+
+  const abrirModalEditarServico = (servico: Servico) => {
+    setServicoParaEditarId(servico.id);
+    setEditNome(servico.nome);
+    setEditTipoCalculo(servico.tipoCalculo);
+    setEditMaterialId(servico.materialId ?? (materiais[0]?.id || ''));
+    setErroEditar(null);
+    setModalEditarAberto(true);
+  };
+
+  const handleSalvarEdicaoServico = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (servicoParaEditarId === null) return;
+    setErroEditar(null);
+
+    const nomeLimpo = editNome.trim();
+    if (!nomeLimpo) {
+      setErroEditar('O campo "Nome do serviço" é obrigatório.');
+      return;
+    }
+
+    if (editTipoCalculo === 'METRAGEM' && !editMaterialId) {
+      setErroEditar('Selecione o material vinculado para serviços por metragem.');
+      return;
+    }
+
+    try {
+      setSalvandoEdicao(true);
+      const atualizado = await servicoService.atualizar(servicoParaEditarId, {
+        nome: nomeLimpo,
+        tipoCalculo: editTipoCalculo,
+        materialId: editTipoCalculo === 'METRAGEM' ? Number(editMaterialId) : null,
+      });
+      setSucesso(`Serviço "${atualizado.nome}" atualizado com sucesso!`);
+      setModalEditarAberto(false);
+      await carregarDados();
+      setTimeout(() => setSucesso(null), 4500);
+    } catch (err) {
+      setErroEditar(getApiErrorMessage(err, 'Erro ao atualizar serviço.'));
+    } finally {
+      setSalvandoEdicao(false);
+    }
+  };
 
   const adicionarLinhaItem = () => {
     if (materiais.length === 0) return;
@@ -339,13 +393,24 @@ export const ServicesList: React.FC = () => {
                     {servico.tipoCalculo === 'METRAGEM' ? 'Metragem' : 'Composição'}
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <button 
-                      type="button"
-                      onClick={() => abrirModalComposicao(servico)}
-                      className="table-action-link"
-                    >
-                      Composição
-                    </button>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.85rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => abrirModalEditarServico(servico)}
+                        className="table-action-link"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                      >
+                        <Edit3 size={14} />
+                        Editar
+                      </button>
+                      <button 
+                        type="button"
+                        onClick={() => abrirModalComposicao(servico)}
+                        className="table-action-link"
+                      >
+                        Composição
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -646,6 +711,133 @@ export const ServicesList: React.FC = () => {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Edição de Serviço */}
+      {modalEditarAberto && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1050,
+            padding: '1rem',
+            backdropFilter: 'blur(2px)',
+          }}
+        >
+          <div
+            className="dashboard-card"
+            style={{ width: '100%', maxWidth: '480px', margin: 0, boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.15rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#0F172A' }}>
+                Editar Serviço
+              </h3>
+              <button
+                type="button"
+                aria-label="Fechar modal de edição de serviço"
+                onClick={() => setModalEditarAberto(false)}
+                disabled={salvandoEdicao}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {erroEditar && (
+              <div
+                style={{
+                  backgroundColor: '#fee2e2',
+                  color: '#b91c1c',
+                  padding: '0.75rem',
+                  borderRadius: '6px',
+                  marginBottom: '1rem',
+                  fontSize: '0.84rem',
+                }}
+              >
+                {erroEditar}
+              </div>
+            )}
+
+            <form onSubmit={handleSalvarEdicaoServico} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+                  Nome do serviço *
+                </label>
+                <input
+                  type="text"
+                  className="header-search"
+                  style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                  value={editNome}
+                  onChange={(e) => setEditNome(e.target.value)}
+                  disabled={salvandoEdicao}
+                  required
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+                  Tipo de cálculo
+                </label>
+                <div className="toggle-group">
+                  <button
+                    type="button"
+                    className={`toggle-pill ${editTipoCalculo === 'METRAGEM' ? 'active' : ''}`}
+                    onClick={() => setEditTipoCalculo('METRAGEM')}
+                  >
+                    Por metragem
+                  </button>
+                  <button
+                    type="button"
+                    className={`toggle-pill ${editTipoCalculo === 'COMPOSICAO' ? 'active' : ''}`}
+                    onClick={() => setEditTipoCalculo('COMPOSICAO')}
+                  >
+                    Por Composição
+                  </button>
+                </div>
+              </div>
+
+              {editTipoCalculo === 'METRAGEM' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+                    Material Vinculado (para cálculo por m²)
+                  </label>
+                  <select
+                    className="header-search"
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', appearance: 'auto' }}
+                    value={editMaterialId}
+                    onChange={(e) => setEditMaterialId(Number(e.target.value))}
+                    disabled={salvandoEdicao}
+                    required
+                  >
+                    {materiais.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nome} ({new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.custo)}/{m.unidadeMedida})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn-outline-figma"
+                  onClick={() => setModalEditarAberto(false)}
+                  disabled={salvandoEdicao}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn-cyan" disabled={salvandoEdicao}>
+                  {salvandoEdicao ? 'Salvando...' : 'Salvar alterações'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

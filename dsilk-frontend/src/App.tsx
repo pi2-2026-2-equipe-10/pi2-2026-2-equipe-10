@@ -14,6 +14,8 @@ import { PlanningWeekly } from './pages/PlanningWeekly';
 import { ClientsList } from './pages/ClientsList';
 import { Overview } from './pages/Overview';
 import { ForbiddenPage } from './pages/ForbiddenPage';
+import { EmployeesList } from './pages/EmployeesList';
+import { OperationalCosts } from './pages/OperationalCosts';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 import './styles/dashboard.css';
@@ -33,12 +35,20 @@ function App() {
         {/* Rota Dedicada de Acesso Negado (403 Forbidden - Issue #87 / #90) */}
         <Route path="/forbidden" element={<ForbiddenPage />} />
 
-        {/* Rota Administrativa Protegida por RBAC (Redireciona Funcionário para /forbidden) */}
+        {/* Rotas Administrativas Protegidas por RBAC (Redireciona Funcionário para /forbidden) */}
         <Route
           path="/employees"
           element={
             <ProtectedRoute allowedRoles={['ADMINISTRADOR']}>
-              <Overview />
+              <EmployeesList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/costs"
+          element={
+            <ProtectedRoute allowedRoles={['ADMINISTRADOR']}>
+              <OperationalCosts />
             </ProtectedRoute>
           }
         />

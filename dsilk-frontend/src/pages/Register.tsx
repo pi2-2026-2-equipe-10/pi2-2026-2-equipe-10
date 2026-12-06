@@ -93,7 +93,7 @@ export const Register: React.FC = () => {
           >
             <Info size={18} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
             <span>
-              <strong>Controle de Acesso (RBAC):</strong> O cadastro de colaboradores (`POST /funcionarios`) exige autenticação com perfil <strong>Administrador</strong>. Faça login como administrador ou utilize o botão <strong>+ Colaborador</strong> no painel.
+              <strong>Controle de Acesso (RBAC):</strong> O cadastro de colaboradores exige autenticação com perfil <strong>Administrador</strong>. Faça login como administrador ou utilize o botão <strong>+ Colaborador</strong> no painel.
             </span>
           </div>
         )}

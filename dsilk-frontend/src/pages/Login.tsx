@@ -189,10 +189,6 @@ export const Login: React.FC = () => {
         <Button type="submit" disabled={submitting || loadingFuncionarios}>
           {submitting ? 'Entrando...' : 'Entrar'}
         </Button>
-
-        <div style={{ fontSize: '0.8rem', color: 'var(--text-light)', textAlign: 'center', marginTop: '-0.5rem' }}>
-          Senha padrão para teste: <strong>123456</strong>
-        </div>
       </form>
       
       <div className="auth-footer">

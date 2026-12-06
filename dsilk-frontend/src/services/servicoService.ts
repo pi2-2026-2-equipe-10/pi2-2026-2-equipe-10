@@ -63,6 +63,14 @@ export const servicoService = {
   },
 
   /**
+   * Atualiza nome, tipo de cálculo e material vinculado de um serviço (RF004)
+   */
+  async atualizar(id: number | string, payload: ServicoPayload): Promise<Servico> {
+    const response = await api.put<Servico>(`/servicos/${id}`, payload);
+    return response.data;
+  },
+
+  /**
    * Configura a composição de materiais e tempos de um serviço (RF005)
    */
   async configurarComposicao(id: number | string, payload: ComposicaoPayload): Promise<Servico> {

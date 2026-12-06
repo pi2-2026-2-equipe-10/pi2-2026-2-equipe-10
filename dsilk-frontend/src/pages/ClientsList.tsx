@@ -6,6 +6,7 @@ import { Input } from '../components/Input';
 import { clienteService, Cliente } from '../services/clienteService';
 import { orcamentoService, Orcamento } from '../services/orcamentoService';
 import { getApiErrorMessage } from '../types/api';
+import { BudgetPdfPreviewModal } from '../components/BudgetPdfPreviewModal';
 import { 
   Users, 
   RefreshCw, 
@@ -18,7 +19,8 @@ import {
   Search,
   Eye,
   Plus,
-  ExternalLink
+  ExternalLink,
+  Edit3
 } from 'lucide-react';
 
 export const ClientsList: React.FC = () => {
@@ -35,9 +37,11 @@ export const ClientsList: React.FC = () => {
 
   // Estado do Modal de Perfil do Cliente (TEL-09 / Matriz 5 e 5.1)
   const [clientePerfil, setClientePerfil] = useState<Cliente | null>(null);
+  const [pdfOrcamentoId, setPdfOrcamentoId] = useState<number | null>(null);
 
-  // Estado do Modal de Cadastro de Cliente
+  // Estado do Modal de Cadastro / Edição de Cliente
   const [modalAberto, setModalAberto] = useState(false);
+  const [clienteEditandoId, setClienteEditandoId] = useState<number | null>(null);
   const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');
   const [email, setEmail] = useState('');
@@ -105,10 +109,21 @@ export const ClientsList: React.FC = () => {
   };
 
   const abrirModal = () => {
+    setClienteEditandoId(null);
     setNome('');
     setTelefone('');
     setEmail('');
     setObservacoes('');
+    setErroModal(null);
+    setModalAberto(true);
+  };
+
+  const abrirModalEdicao = (cli: Cliente) => {
+    setClienteEditandoId(cli.id);
+    setNome(cli.nome);
+    setTelefone(cli.telefone || '');
+    setEmail(cli.email || '');
+    setObservacoes(cli.observacoes || '');
     setErroModal(null);
     setModalAberto(true);
   };
@@ -123,7 +138,11 @@ export const ClientsList: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (modalAberto) fecharModal();
+        if (pdfOrcamentoId !== null) return;
+        if (modalAberto) {
+          fecharModal();
+          return;
+        }
         if (clientePerfil) {
           setClientePerfil(null);
           if (clienteIdQuery) {
@@ -135,7 +154,7 @@ export const ClientsList: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalAberto, clientePerfil, fecharModal, clienteIdQuery, searchParams, setSearchParams]);
+  }, [modalAberto, clientePerfil, pdfOrcamentoId, fecharModal, clienteIdQuery, searchParams, setSearchParams]);
 
   const handleSalvarCliente = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,21 +166,38 @@ export const ClientsList: React.FC = () => {
       return;
     }
 
+    const payload = {
+      nome: nomeLimpo,
+      telefone: telefone.trim() || undefined,
+      email: email.trim() || undefined,
+      observacoes: observacoes.trim() || undefined,
+    };
+
     try {
       setSalvando(true);
-      const novoCliente = await clienteService.cadastrar({
-        nome: nomeLimpo,
-        telefone: telefone.trim() || undefined,
-        email: email.trim() || undefined,
-        observacoes: observacoes.trim() || undefined,
-      });
+      if (clienteEditandoId === null) {
+        const novoCliente = await clienteService.cadastrar(payload);
+        setSucesso(`Cliente "${novoCliente.nome}" cadastrado com sucesso!`);
+      } else {
+        const atualizado = await clienteService.atualizar(clienteEditandoId, payload);
+        setSucesso(`Cliente "${atualizado.nome}" atualizado com sucesso!`);
+        if (clientePerfil && clientePerfil.id === atualizado.id) {
+          setClientePerfil(atualizado);
+        }
+      }
 
-      setSucesso(`Cliente "${novoCliente.nome}" cadastrado com sucesso!`);
       setModalAberto(false);
       await carregarClientes();
       setTimeout(() => setSucesso(null), 5000);
     } catch (error) {
-      setErroModal(getApiErrorMessage(error, 'Erro ao cadastrar cliente. Verifique os dados informados.'));
+      setErroModal(
+        getApiErrorMessage(
+          error,
+          clienteEditandoId === null
+            ? 'Erro ao cadastrar cliente. Verifique os dados informados.'
+            : 'Erro ao atualizar cliente. Verifique os dados informados.'
+        )
+      );
     } finally {
       setSalvando(false);
     }
@@ -411,27 +447,41 @@ export const ClientsList: React.FC = () => {
                         )}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setClientePerfil(cli);
-                          }}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#009FE3',
-                            fontWeight: 600,
-                            fontSize: '0.85rem',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.3rem',
-                          }}
-                        >
-                          <Eye size={15} />
-                          Ver perfil
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.85rem' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              abrirModalEdicao(cli);
+                            }}
+                            className="table-action-link"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                          >
+                            <Edit3 size={14} />
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setClientePerfil(cli);
+                            }}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#009FE3',
+                              fontWeight: 600,
+                              fontSize: '0.85rem',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                            }}
+                          >
+                            <Eye size={15} />
+                            Ver perfil
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -503,14 +553,25 @@ export const ClientsList: React.FC = () => {
                 </div>
               </div>
 
-              <button
-                type="button"
-                aria-label="Fechar perfil do cliente"
-                onClick={fecharPerfilCliente}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
-              >
-                <X size={22} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn-outline-figma"
+                  style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
+                  onClick={() => abrirModalEdicao(clientePerfil)}
+                >
+                  <Edit3 size={14} />
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  aria-label="Fechar perfil do cliente"
+                  onClick={fecharPerfilCliente}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+                >
+                  <X size={22} />
+                </button>
+              </div>
             </div>
 
             {clientePerfil.observacoes && (
@@ -625,7 +686,7 @@ export const ClientsList: React.FC = () => {
                 Nenhum orçamento vinculado a este cliente ainda.
               </div>
             ) : (
-              <div style={{ border: '1px solid #E2E8F0', borderRadius: '8px', overflow: 'hidden' }}>
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: '8px', overflowX: 'auto' }}>
                 <table className="dashboard-table" style={{ margin: 0 }}>
                   <thead>
                     <tr>
@@ -642,7 +703,7 @@ export const ClientsList: React.FC = () => {
                       <tr key={orc.id}>
                         <td style={{ fontWeight: 600, color: '#64748B' }}>#{orc.id}</td>
                         <td>
-                          {orc.servico?.nome || 'Não definido'}
+                          {orc.servico?.nome || orc.itens?.[0]?.descricao || 'Não definido'}
                           {orc.largura && orc.altura ? ` (${orc.largura}m × ${orc.altura}m)` : ''}
                         </td>
                         <td style={{ fontWeight: 700, color: '#15803D' }}>
@@ -656,25 +717,45 @@ export const ClientsList: React.FC = () => {
                         <td style={{ fontSize: '0.8rem', color: '#64748B' }}>
                           {formatarData(orc.criadoEm)}
                         </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              color: '#009FE3',
-                              fontWeight: 600,
-                              fontSize: '0.825rem',
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.25rem',
-                            }}
-                          >
-                            Abrir
-                            <ExternalLink size={13} />
-                          </button>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => setPdfOrcamentoId(orc.id)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: '#E6007E',
+                                fontWeight: 600,
+                                fontSize: '0.825rem',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                              }}
+                            >
+                              <FileText size={13} />
+                              PDF
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: '#009FE3',
+                                fontWeight: 600,
+                                fontSize: '0.825rem',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                              }}
+                            >
+                              Abrir
+                              <ExternalLink size={13} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -722,7 +803,9 @@ export const ClientsList: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Users size={22} style={{ color: 'var(--primary-color, #2563eb)' }} />
-                <h3 style={{ fontSize: '1.2rem', fontWeight: 600 }}>Cadastrar Novo Cliente</h3>
+                <h3 style={{ fontSize: '1.2rem', fontWeight: 600 }}>
+                  {clienteEditandoId === null ? 'Cadastrar Novo Cliente' : 'Editar Dados do Cliente'}
+                </h3>
               </div>
               <button 
                 type="button" 
@@ -828,13 +911,23 @@ export const ClientsList: React.FC = () => {
                   style={{ width: 'auto' }}
                   disabled={salvando}
                 >
-                  {salvando ? 'Salvando...' : 'Cadastrar Cliente'}
+                  {salvando
+                    ? 'Salvando...'
+                    : clienteEditandoId === null
+                    ? 'Cadastrar Cliente'
+                    : 'Salvar Alterações'}
                 </Button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <BudgetPdfPreviewModal
+        aberto={pdfOrcamentoId !== null}
+        orcamentoId={pdfOrcamentoId}
+        onFechar={() => setPdfOrcamentoId(null)}
+      />
     </DashboardLayout>
   );
 };

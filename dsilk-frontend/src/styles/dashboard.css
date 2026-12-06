@@ -1166,7 +1166,7 @@
   align-items: stretch;
 }
 
-.four-blocks-summary-strip > div {
+.four-blocks-summary-strip>div {
   background-color: #FFFFFF;
   border: 1px solid #E2E8F0;
   border-radius: 8px;
@@ -1348,6 +1348,7 @@
 
 /* Responsividade */
 @media (max-width: 1024px) {
+
   .overview-bottom-grid,
   .budget-calculator-grid {
     grid-template-columns: 1fr;
@@ -1358,6 +1359,7 @@
   .dashboard-sidebar {
     width: 210px;
   }
+
   .header-search {
     width: 220px;
   }
@@ -1475,5 +1477,333 @@
   .dashboard-table td {
     padding: 0.85rem 0.9rem;
     white-space: nowrap;
+  }
+}
+
+/* =========================================================================
+   Modal de Pré-visualização Comercial A4 e Impressão PDF (Issues #96 / #101)
+   ========================================================================= */
+.pdf-preview-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.7);
+  backdrop-filter: blur(3px);
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.pdf-preview-container {
+  background-color: #F1F5F9;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 920px;
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
+}
+
+.pdf-modal-toolbar {
+  flex-shrink: 0;
+  background-color: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+  padding: 0.95rem 1.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.pdf-modal-feedback {
+  flex-shrink: 0;
+  padding: 0.75rem 1.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.pdf-feedback-success {
+  background-color: #DCFCE7;
+  color: #15803D;
+  border-bottom: 1px solid #86EFAC;
+}
+
+.pdf-feedback-error {
+  background-color: #FEE2E2;
+  color: #B91C1C;
+  border-bottom: 1px solid #FCA5A5;
+}
+
+.pdf-sheet-scroll-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+  padding: 1.5rem;
+  display: block;
+}
+
+.pdf-print-sheet {
+  width: 100%;
+  max-width: 210mm;
+  margin: 0 auto;
+  height: auto;
+  background-color: #FFFFFF;
+  color: #0F172A;
+  padding: 14mm 14mm 14mm 14mm;
+  border: 1px solid #CBD5E1;
+  border-radius: 4px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
+  font-family: var(--font-body, Inter, Arial, sans-serif);
+  font-size: 12px;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+.a4-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  border-bottom: 2px solid #009FE3;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.a4-company-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.a4-company-block .logo-container {
+  justify-content: flex-start !important;
+  margin-bottom: 0 !important;
+}
+
+.a4-company-info {
+  display: flex;
+  flex-direction: column;
+  font-size: 10.5px;
+  color: #334155;
+  gap: 1px;
+}
+
+.a4-company-info strong {
+  color: #0F172A;
+  font-size: 11.5px;
+}
+
+.a4-number-block {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.a4-doc-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #0284C7;
+  letter-spacing: 0.08em;
+}
+
+.a4-doc-number {
+  font-size: 24px;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1.1;
+  margin: 2px 0 4px 0;
+}
+
+.a4-doc-dates {
+  display: flex;
+  flex-direction: column;
+  font-size: 10.5px;
+  color: #475569;
+}
+
+.a4-client-box,
+.a4-terms-box {
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background-color: #FFFFFF;
+}
+
+.a4-client-grid,
+.a4-terms-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 1rem;
+}
+
+.a4-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #64748B;
+  letter-spacing: 0.06em;
+  margin-bottom: 2px;
+}
+
+.a4-client-name,
+.a4-service-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.a4-muted {
+  font-size: 11px;
+  color: #475569;
+  margin-top: 2px;
+}
+
+.a4-client-obs {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #E2E8F0;
+  font-size: 11px;
+  color: #334155;
+}
+
+.a4-items-section {
+  margin-bottom: 12px;
+  border: 1px solid #94A3B8;
+  border-radius: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.a4-section-banner {
+  background-color: #BAE6FD;
+  color: #0F172A;
+  font-weight: 800;
+  font-size: 11.5px;
+  text-align: center;
+  padding: 6px 10px;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #94A3B8;
+}
+
+.a4-items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.a4-items-table th {
+  background-color: #F8FAFC;
+  color: #0F172A;
+  font-weight: 800;
+  font-size: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #CBD5E1;
+  text-align: left;
+}
+
+.a4-items-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #E2E8F0;
+  color: #1E293B;
+}
+
+.a4-items-table tfoot td {
+  background-color: #F8FAFC;
+  border-top: 1.5px solid #94A3B8;
+  border-bottom: none;
+  padding: 8px;
+}
+
+.a4-term-text {
+  margin: 2px 0 0 0;
+  font-size: 11px;
+  color: #334155;
+}
+
+.a4-footer {
+  margin-top: 22px;
+}
+
+.a4-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem;
+  margin-bottom: 14px;
+}
+
+.a4-sig-line {
+  border-top: 1px solid #334155;
+  padding-top: 4px;
+  text-align: center;
+  font-size: 10px;
+  color: #475569;
+}
+
+.a4-sig-name {
+  font-weight: 700;
+  color: #0F172A;
+  font-size: 11px;
+}
+
+.a4-bank-details {
+  border-top: 1px solid #E2E8F0;
+  padding-top: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #334155;
+  text-align: center;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+  }
+
+  .dashboard-layout,
+  .pdf-modal-toolbar,
+  .pdf-modal-feedback {
+    display: none !important;
+  }
+
+  .pdf-preview-overlay {
+    position: static !important;
+    background: none !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+  }
+
+  .pdf-preview-container {
+    box-shadow: none !important;
+    max-width: none !important;
+    max-height: none !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+  }
+
+  .pdf-sheet-scroll-area {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .pdf-print-sheet {
+    width: 100% !important;
+    min-width: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 }
