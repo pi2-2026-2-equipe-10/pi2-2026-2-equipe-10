@@ -101,4 +101,43 @@ public class ClienteController {
 
         return new Cliente(novoId, nomeLimpo, telLimpo, emailLimpo, obsLimpa);
     }
+
+    // Histórico de orçamentos do cliente (sem rascunhos e sem custos internos)
+    public record OrcamentoHistorico(
+            int id,
+            String status,
+            String criadoEm,
+            String servicoNome,
+            Double largura,
+            Double altura) {}
+
+    @GetMapping("/{id}/orcamentos")
+    @Operation(summary = "Histórico de orçamentos do cliente", description = "Lista os orçamentos registrados para o cliente, com status atual. Rascunhos não entram e custos internos não são exibidos.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Histórico retornado com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "404", description = "Cliente não encontrado")
+    })
+    public List<OrcamentoHistorico> historicoOrcamentos(@PathVariable String id) {
+        Cliente cliente = buscar(id);
+
+        return jdbc.sql("""
+                SELECT o.id, o.status, o.criado_em, s.nome AS servico_nome, o.largura, o.altura
+                FROM orcamento o
+                LEFT JOIN servico s ON o.servico_id = s.id
+                WHERE o.cliente_id = :clienteId AND o.rascunho = FALSE
+                ORDER BY o.criado_em DESC, o.id DESC
+                """)
+                .param("clienteId", cliente.id())
+                .query((rs, i) -> new OrcamentoHistorico(
+                        rs.getInt("id"),
+                        rs.getString("status"),
+                        rs.getTimestamp("criado_em") != null
+                                ? rs.getTimestamp("criado_em").toInstant().toString()
+                                : null,
+                        rs.getString("servico_nome"),
+                        rs.getObject("largura") != null ? rs.getBigDecimal("largura").doubleValue() : null,
+                        rs.getObject("altura") != null ? rs.getBigDecimal("altura").doubleValue() : null))
+                .list();
+    }
 }
