@@ -12,10 +12,21 @@ public final class JwtUtil {
 
     private JwtUtil() {}
 
-    // Só para desenvolvimento. Depois, mova para variável de ambiente.
-    private static final String SEGREDO = "segredo-de-desenvolvimento-com-pelo-menos-32-caracteres";
-    private static final SecretKey CHAVE = Keys.hmacShaKeyFor(SEGREDO.getBytes(StandardCharsets.UTF_8));
+    // Fallback exclusivo para desenvolvimento local; em produção configure a variável de ambiente JWT_SECRET (>= 32 bytes).
+    private static final String SEGREDO_DEV = "segredo-de-desenvolvimento-com-pelo-menos-32-caracteres";
+    private static final SecretKey CHAVE = inicializarChave();
     private static final long DOZE_HORAS = 12L * 60 * 60 * 1000;
+
+    private static SecretKey inicializarChave() {
+        String env = System.getenv("JWT_SECRET");
+        if (env == null || env.isBlank()) {
+            env = System.getProperty("JWT_SECRET");
+        }
+        String segredo = (env != null && env.getBytes(StandardCharsets.UTF_8).length >= 32)
+                ? env
+                : SEGREDO_DEV;
+        return Keys.hmacShaKeyFor(segredo.getBytes(StandardCharsets.UTF_8));
+    }
 
     public static String gerar(int id, String nome, String perfil) {
         Date agora = new Date();
