@@ -763,7 +763,7 @@
 
 .weekly-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(185px, 1fr));
+  grid-template-columns: repeat(7, minmax(225px, 1fr));
   gap: 0.9rem;
   align-items: stretch;
   overflow-x: auto;
@@ -884,12 +884,13 @@
 }
 
 .activity-title {
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: #0F172A;
   line-height: 1.35;
   margin-bottom: 0.25rem;
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .activity-desc {
@@ -948,6 +949,97 @@
   border-color: #009FE3;
   background-color: #E0F2FE;
   color: #0284C7;
+}
+
+/* Fluxo Concreto do Planejamento Semanal (Progresso, Cores, Conclusão 1-Clique) */
+.planning-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background-color: #E2E8F0;
+  overflow: hidden;
+}
+
+.planning-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease, background-color 0.25s ease;
+}
+
+.planning-color-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.activity-card-done {
+  opacity: 0.82;
+}
+
+.activity-check-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #0284C7;
+  background-color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  transition: all 0.15s ease;
+}
+
+.activity-check-btn:hover {
+  transform: scale(1.1);
+}
+
+.activity-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #F1F5F9;
+  flex-wrap: wrap;
+}
+
+.activity-color-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.activity-flow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.activity-flow-btn:hover {
+  filter: brightness(0.95);
 }
 
 /* Grades Responsivas de Páginas */

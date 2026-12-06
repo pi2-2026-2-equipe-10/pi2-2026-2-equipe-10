@@ -4,5 +4,7 @@ public record Atividade(
     int id,
     String titulo,
     String descricao,
-    String data
+    String data,
+    String status,
+    String cor
 ) {}
