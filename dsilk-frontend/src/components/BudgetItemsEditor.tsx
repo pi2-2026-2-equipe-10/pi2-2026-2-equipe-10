@@ -1,0 +1,303 @@
+import React from 'react';
+import { Servico } from '../services/servicoService';
+import { ItemOrcamento, arredondarCentavos } from '../services/orcamentoService';
+import { Plus, Trash2, Layers } from 'lucide-react';
+import { HelpTooltip } from './HelpTooltip';
+
+export interface ItemOrcamentoUI extends ItemOrcamento {
+  uid: string;
+}
+
+interface BudgetItemsEditorProps {
+  itens: ItemOrcamentoUI[];
+  servicosCatalogo: Servico[];
+  onChangeItens: (itens: ItemOrcamentoUI[]) => void;
+}
+
+const gerarUid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+const formatarMoeda = (valor: number) =>
+  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor || 0);
+
+const inputCompactStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '0.45rem 0.6rem',
+  borderRadius: '6px',
+  border: '1px solid #CBD5E1',
+  backgroundColor: '#FFFFFF',
+  fontSize: '0.84rem',
+  color: '#0F172A',
+};
+
+export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
+  itens,
+  servicosCatalogo,
+  onChangeItens,
+}) => {
+  const adicionarItem = () => {
+    const proximoNum = String(itens.length + 1).padStart(2, '0');
+    onChangeItens([
+      ...itens,
+      {
+        uid: gerarUid(),
+        servicoId: null,
+        codigo: proximoNum,
+        descricao: '',
+        largura: null,
+        altura: null,
+        quantidade: 1,
+        valorUnitario: 0,
+        valorTotal: 0,
+      },
+    ]);
+  };
+
+  const atualizarItem = (uid: string, patch: Partial<ItemOrcamentoUI>) => {
+    onChangeItens(
+      itens.map((item) => {
+        if (item.uid !== uid) return item;
+        const atualizado = { ...item, ...patch };
+        atualizado.valorTotal = arredondarCentavos(
+          (Number(atualizado.quantidade) || 0) * (Number(atualizado.valorUnitario) || 0)
+        );
+        return atualizado;
+      })
+    );
+  };
+
+  const removerItem = (uid: string) => {
+    onChangeItens(itens.filter((item) => item.uid !== uid));
+  };
+
+  const totalItens = arredondarCentavos(itens.reduce((acc, i) => acc + (Number(i.valorTotal) || 0), 0));
+
+  return (
+    <div className="dashboard-card" style={{ padding: '1.5rem 1.75rem' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          marginBottom: '1.15rem',
+        }}
+      >
+        <div className="step-header" style={{ marginBottom: 0 }}>
+          <div className="step-number-badge">1</div>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <h3 className="step-title">Itens / Módulos da Proposta Comercial</h3>
+              <HelpTooltip
+                titulo="Cálculo de Múltiplos Itens"
+                descricao="Cada item ou módulo da proposta calcula seu subtotal automaticamente multiplicando Quantidade × Valor Unitário. O valor final enviado ao cliente é a soma dos subtotais de todos os itens."
+                formula="Subtotal do Item = Quantidade × Valor Unitário  |  Total = Σ Subtotais"
+                exemplo="Item 1 (1 × R$ 2.500) + Item 2 (2 × R$ 420) = R$ 3.340,00"
+              />
+            </div>
+            <p className="step-subtitle">
+              Adicione quantos itens ou módulos desejar (modelo BOB'S Crateús / Casa do Açaí)
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="btn-dark"
+          style={{ padding: '0.45rem 0.9rem', fontSize: '0.82rem' }}
+          onClick={adicionarItem}
+        >
+          <Plus size={15} />
+          Adicionar Item
+        </button>
+      </div>
+
+      {itens.length === 0 ? (
+        <div className="cost-block-empty" style={{ padding: '1.5rem', textAlign: 'center' }}>
+          <Layers size={24} style={{ margin: '0 auto 0.5rem auto', opacity: 0.45 }} />
+          <div style={{ fontWeight: 600, color: '#0F172A', marginBottom: '0.25rem' }}>
+            Nenhum item adicionado à proposta ainda
+          </div>
+          <div style={{ fontSize: '0.82rem', marginBottom: '0.85rem' }}>
+            Clique em "+ Adicionar Item" para montar uma proposta com múltiplos produtos/serviços.
+          </div>
+          <button type="button" className="btn-outline-figma" onClick={adicionarItem}>
+            <Plus size={14} /> Criar Primeiro Item
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          {itens.map((item, idx) => (
+            <div
+              key={item.uid}
+              style={{
+                border: '1px solid #E2E8F0',
+                borderRadius: '10px',
+                padding: '0.95rem 1rem',
+                backgroundColor: '#F8FAFC',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '0.65rem',
+                  gap: '0.5rem',
+                }}
+              >
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0284C7' }}>
+                  ITEM #{idx + 1} {item.codigo ? `• CÓD. ${item.codigo}` : ''}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0F172A' }}>
+                    Subtotal: {formatarMoeda(item.valorTotal)}
+                  </span>
+                  <button
+                    type="button"
+                    className="cost-remove-btn"
+                    title="Remover item da proposta"
+                    onClick={() => removerItem(item.uid)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Linha 1: Código, Serviço de Catálogo (opcional) e Descrição */}
+              <div className="proposal-item-grid-top">
+                <div>
+                  <label className="cost-field-label">Código</label>
+                  <input
+                    type="text"
+                    style={inputCompactStyle}
+                    value={item.codigo || ''}
+                    onChange={(e) => atualizarItem(item.uid, { codigo: e.target.value })}
+                    placeholder="Ex: 01"
+                  />
+                </div>
+                <div>
+                  <label className="cost-field-label">Serviço (Opcional)</label>
+                  <select
+                    style={inputCompactStyle}
+                    value={item.servicoId ?? ''}
+                    onChange={(e) => {
+                      const sid = e.target.value ? Number(e.target.value) : null;
+                      const srv = servicosCatalogo.find((s) => s.id === sid);
+                      atualizarItem(item.uid, {
+                        servicoId: sid,
+                        descricao: !item.descricao && srv ? srv.nome : item.descricao,
+                      });
+                    }}
+                  >
+                    <option value="">Item livre / personalizado</option>
+                    {servicosCatalogo.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="cost-field-label">Descrição comercial *</label>
+                  <input
+                    type="text"
+                    style={inputCompactStyle}
+                    value={item.descricao}
+                    onChange={(e) => atualizarItem(item.uid, { descricao: e.target.value })}
+                    placeholder="Ex: Fachada em ACM com letra caixa iluminada"
+                  />
+                </div>
+              </div>
+
+              {/* Linha 2: Largura, Altura, Qtd, Valor Unitário */}
+              <div className="proposal-item-grid-bottom">
+                <div>
+                  <label className="cost-field-label">Largura (m)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    style={inputCompactStyle}
+                    value={item.largura ?? ''}
+                    onChange={(e) =>
+                      atualizarItem(item.uid, {
+                        largura: e.target.value === '' ? null : parseFloat(e.target.value),
+                      })
+                    }
+                    placeholder="—"
+                  />
+                </div>
+                <div>
+                  <label className="cost-field-label">Altura (m)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    style={inputCompactStyle}
+                    value={item.altura ?? ''}
+                    onChange={(e) =>
+                      atualizarItem(item.uid, {
+                        altura: e.target.value === '' ? null : parseFloat(e.target.value),
+                      })
+                    }
+                    placeholder="—"
+                  />
+                </div>
+                <div>
+                  <label className="cost-field-label">Quantidade *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.001"
+                    style={inputCompactStyle}
+                    value={item.quantidade}
+                    onChange={(e) =>
+                      atualizarItem(item.uid, {
+                        quantidade: parseFloat(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="cost-field-label">Valor Unitário (R$) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    style={inputCompactStyle}
+                    value={item.valorUnitario}
+                    onChange={(e) =>
+                      atualizarItem(item.uid, {
+                        valorUnitario: parseFloat(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '0.75rem 1rem',
+              borderRadius: '8px',
+              backgroundColor: '#F0F9FF',
+              border: '1px solid #BAE6FD',
+            }}
+          >
+            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#0369A1' }}>
+              Total dos Itens Comerciais ({itens.length} {itens.length === 1 ? 'item' : 'itens'})
+            </span>
+            <strong style={{ fontSize: '1.05rem', color: '#0284C7' }}>{formatarMoeda(totalItens)}</strong>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default BudgetItemsEditor;
