@@ -14,3 +14,4 @@ vite.config.d.ts
 vite.config.tsbuildinfo
 
 
+.vercel
