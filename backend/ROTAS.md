@@ -2,7 +2,7 @@
 
 - **URL base:** `http://localhost:3000`
 - **Documentação Interativa (Swagger / OpenAPI 3):** `http://localhost:3000/swagger-ui.html` (ou `/swagger-ui/index.html`) e especificação JSON em `http://localhost:3000/v3/api-docs`.
-- **Formato:** requisições e respostas em JSON (`Content-Type: application/json`).
+- **Formato:** requisições e respostas em JSON (`Content-Type: application/json; charset=utf-8`). Use sempre `charset=utf-8` ao enviar textos com acentos.
 - **Autenticação:** as rotas marcadas como 🔒 exigem o cabeçalho `Authorization: Bearer <token>`, obtido em `POST /login`. O token expira em 12 horas.
 - **Autorização baseada em perfil (RBAC):** a matriz de permissões define dois perfis: `ADMINISTRADOR` e `FUNCIONARIO`. Rotas exclusivas de gestão (como `POST /funcionarios`) retornam `403 Forbidden` quando acessadas por perfis sem autorização.
 - **Formato de erro:** todas as falhas retornam `{ "erro": "mensagem" }`.
@@ -15,10 +15,10 @@
 | 401 | Não autenticado, token ausente/inválido/expirado, senha incorreta ou funcionário inativo |
 | 403 | Proibido: perfil do usuário autenticado não possui permissão para esta operação |
 | 404 | Registro não encontrado |
-| 409 | Conflito: valor único já existente no banco (nome de material ou e-mail de cliente) |
+| 409 | Conflito: valor único já existente (nome de material ou e-mail de cliente), transição de status não permitida, orçamento em AGUARDANDO ou etapa posterior que não pode ser editado, ou rascunho usado em rota que não aceita rascunhos |
 | 500 | Erro interno |
 
-- **Campos numéricos** aceitam número ou texto numérico (`"12.5"`), mas precisam ser **maiores que zero**.
+- **Campos numéricos** aceitam número ou texto numérico (`"12.5"`). Quantidades, dimensões, horas e custos precisam ser **maiores que zero**, exceto `margemBase`, `desconto` e `valorHora`, que aceitam zero.
 - **Campos de texto** obrigatórios não podem ser vazios nem só espaços.
 - **Datas** usam o formato `AAAA-MM-DD`.
 
@@ -38,17 +38,20 @@
 | GET | `/clientes` | 🔒 | RF003 | Lista clientes |
 | GET | `/clientes/:id` | 🔒 | RF003 | Consulta um cliente |
 | POST | `/clientes` | 🔒 | RF003 | Cadastra cliente |
+| GET | `/clientes/:id/orcamentos` | 🔒 | RF003 | Histórico de orçamentos do cliente |
 | PUT | `/clientes/:id` | 🔒 | RF003 | Edita cliente |
 | GET | `/servicos` | 🔒 | RF004 | Lista serviços |
 | GET | `/servicos/:id` | 🔒 | RF004/RF005 | Consulta serviço com material e composição |
 | POST | `/servicos` | 🔒 | RF004 | Cadastra serviço |
 | PUT | `/servicos/:id` | 🔒 | RF004 | Edita nome, tipo de cálculo e material vinculado do serviço |
 | PUT | `/servicos/:id/composicao` | 🔒 | RF005 | Configura a composição do serviço |
-| POST | `/orcamentos/calcular` | 🔒 | RF006/RF007 | Calcula o custo sem gravar |
-| GET | `/orcamentos` | 🔒 | RF009 | Lista orçamentos |
-| GET | `/orcamentos/:id` | 🔒 | RF009 | Consulta um orçamento |
-| POST | `/orcamentos` | 🔒 | RF008 | Registra orçamento ou salva rascunho |
-| PUT | `/orcamentos/:id` | 🔒 | RF009 | Edita orçamento |
+| POST | `/orcamentos/calcular` | 🔒 | RF006/RF007 | Calcula o custo sem gravar (formato simples ou em 4 blocos) |
+| GET | `/orcamentos` | 🔒 | RF009 | Lista orçamentos (sem itens) |
+| GET | `/orcamentos/:id` | 🔒 | RF009 | Consulta um orçamento com itens e campos comerciais |
+| POST | `/orcamentos` | 🔒 | RF008 | Registra orçamento (formato simples ou completo) ou salva rascunho |
+| PUT | `/orcamentos/:id` | 🔒 | RF009 | Edita orçamento ou finaliza rascunho (não permitido a partir de AGUARDANDO) |
+| PATCH | `/orcamentos/:id/status` | 🔒 | Sem RF (extra) | Avança o status comercial e de produção |
+| GET | `/orcamentos/:id/proposta-cliente` | 🔒 | RF009 | Proposta comercial para o cliente, sem custos internos |
 | GET | `/planejamento` | 🔒 | RF010 | Agenda semanal agrupada por dia |
 | POST | `/atividades` | 🔒 | RF011 | Registra atividade em um dia |
 | PUT | `/atividades/:id` | 🔒 | RF011 | Edita atividade |
@@ -264,6 +267,53 @@ Campos opcionais não informados voltam como `null`.
 
 ---
 
+### GET `/clientes/:id`
+
+**O que faz:** consulta um cliente pelo seu id.
+
+**Recebe:** o id do cliente na URL. Não há corpo.
+
+**Retorna (200):**
+```json
+{
+  "id": 1,
+  "nome": "Maria Souza",
+  "telefone": "88999990000",
+  "email": null,
+  "observacoes": "Paga à vista"
+}
+```
+
+**Erros:** `400` se o id não for um número inteiro positivo; `404` se o cliente não existir.
+
+---
+
+### GET `/clientes/:id/orcamentos`
+
+**O que faz:** lista os orçamentos do cliente, do mais recente para o mais antigo, com o status atual. Rascunhos não aparecem e custos internos não são exibidos.
+
+**Recebe:** o id do cliente na URL. Não há corpo.
+
+**Retorna (200):**
+```json
+[
+  {
+    "id": 1,
+    "status": "APROVADO",
+    "criadoEm": "2026-09-10T09:15:00Z",
+    "servicoNome": "Banner Lona 440g",
+    "largura": 2.5,
+    "altura": 1.2
+  }
+]
+```
+
+Se o cliente não tiver orçamentos, a resposta é uma lista vazia `[]`. Em orçamentos com mais de um item, `servicoNome`, `largura` e `altura` vêm do cabeçalho do orçamento; para ver os itens, use `GET /orcamentos/:id`.
+
+**Erros:** `400` se o id não for um número inteiro positivo; `404` se o cliente não existir.
+
+---
+
 ## 4. Serviços 🔒
 
 Cada serviço tem um **tipo de cálculo**:
@@ -381,11 +431,32 @@ Para serviços `METRAGEM`, `material` traz o objeto do material e `itens` vem va
 
 ## 5. Orçamentos 🔒
 
+Um orçamento pode ser criado de duas formas:
+
+- **Formato simples:** `{ servicoId, largura, altura }`. Gera um orçamento com um único item. É o formato que o sistema já usava e continua funcionando.
+- **Formato completo:** lista de itens, custos de pessoal e equipamentos, margem, desconto e campos comerciais. Calcula o valor final e distribui o valor de venda entre os itens.
+
+### Status do orçamento
+
+| Status | Significado |
+|--------|-------------|
+| `RASCUNHO` | Salvo sem cálculo. Finalizado pelo `PUT`. |
+| `AGUARDANDO` | Registrado ou finalizado. Já pode ter sido enviado ao cliente. **Não pode mais ser editado.** |
+| `APROVADO` | Aprovado pelo cliente. |
+| `EM_PRODUCAO` | Em produção. |
+| `FINALIZADO` | Entregue. Etapa final. |
+| `CANCELADO` | Cancelado. Etapa final. |
+
+Todo orçamento registrado recebe um `numero` no formato `<id>/1`, por exemplo `1/1`.
+
 ### POST `/orcamentos/calcular`
 
-**O que faz:** calcula o custo de um serviço sem gravar nada, para mostrar o resultado ao funcionário antes de registrar.
+**O que faz:** calcula o custo sem gravar nada, para conferência antes de registrar. A rota tem dois formatos, escolhidos pelos campos enviados:
 
-**Recebe (corpo):**
+- Se o corpo tiver **apenas** `servicoId` (e opcionalmente `largura` e `altura`), retorna o formato simples, com `custo`.
+- Se o corpo tiver `itens`, `pessoal`, `equipamentos`, `margemBase` ou `desconto`, retorna o resumo em 4 blocos.
+
+**Recebe (formato simples):**
 
 | Campo | Tipo | Obrigatório | Observação |
 |-------|------|:-----------:|------------|
@@ -393,24 +464,60 @@ Para serviços `METRAGEM`, `material` traz o objeto do material e `itens` vem va
 | `largura` | number | só se `METRAGEM` | em metros |
 | `altura` | number | só se `METRAGEM` | em metros |
 
-Em serviços `COMPOSICAO`, `largura` e `altura` não são necessárias e são ignoradas.
-
 ```json
 { "servicoId": 1, "largura": 2, "altura": 1.5 }
 ```
 
-**Retorna (200):**
+**Retorna (200), formato simples:**
 ```json
 { "custo": 55.5 }
 ```
 
-**Erros:** `400` (dimensões ausentes ou inválidas; serviço `COMPOSICAO` sem composição configurada; serviço `METRAGEM` sem material); `404` (serviço não existe).
+**Recebe (formato em 4 blocos):**
+
+| Campo | Tipo | Obrigatório | Observação |
+|-------|------|:-----------:|------------|
+| `itens` | array | não | cada item: `servicoId` (obrigatório), `quantidade` (padrão 1), `largura` e `altura` (se `METRAGEM`), `codigo` e `descricao` (opcionais) |
+| `pessoal` | array | não | cada custo: `descricao`, `horas` (> 0), `valorHora` (≥ 0) |
+| `equipamentos` | array | não | mesmo formato de `pessoal` |
+| `margemBase` | number | não | lucro desejado, em reais; padrão 0 |
+| `desconto` | number | não | não pode ser maior que `margemBase`; padrão 0 |
+
+```json
+{
+  "itens": [
+    { "servicoId": 1, "largura": 2.5, "altura": 1.2, "quantidade": 2 },
+    { "servicoId": 6, "quantidade": 1 }
+  ],
+  "pessoal": [ { "descricao": "Instalação", "horas": 4, "valorHora": 20 } ],
+  "equipamentos": [ { "descricao": "Plotter", "horas": 2, "valorHora": 120 } ],
+  "margemBase": 500,
+  "desconto": 50
+}
+```
+
+**Retorna (200), formato em 4 blocos:**
+```json
+{
+  "totalMaterial": 121.85,
+  "totalPessoal": 80.0,
+  "totalEquipamentosFixas": 240.0,
+  "margemBase": 500.0,
+  "desconto": 50.0,
+  "margemLiquida": 450.0,
+  "valorFinal": 891.85
+}
+```
+
+`valorFinal = totalMaterial + totalPessoal + totalEquipamentosFixas + margemLiquida`, e `margemLiquida = margemBase − desconto`.
+
+**Erros:** `400` (dimensões ausentes ou inválidas; serviço `COMPOSICAO` sem composição configurada; serviço `METRAGEM` sem material; desconto maior que a margem; lista com formato errado); `404` (serviço não existe).
 
 ---
 
 ### GET `/orcamentos`
 
-**O que faz:** lista os orçamentos, do mais recente para o mais antigo, já com cliente e serviço.
+**O que faz:** lista os orçamentos, do mais recente para o mais antigo, já com cliente e serviço do cabeçalho. A lista **não traz os itens**: para os itens, use `GET /orcamentos/:id`.
 
 **Recebe:** nada.
 
@@ -419,85 +526,242 @@ Em serviços `COMPOSICAO`, `largura` e `altura` não são necessárias e são ig
 [
   {
     "id": 1,
+    "numero": "1/1",
     "clienteId": 1,
     "servicoId": 1,
-    "largura": 2,
-    "altura": 1.5,
-    "custoTotal": 55.5,
+    "largura": 2.5,
+    "altura": 1.2,
+    "custoTotal": 441.85,
+    "custoMateriais": 121.85,
+    "custoPessoal": 80.0,
+    "custoEquipamentosFixas": 240.0,
+    "margemBase": 500.0,
+    "desconto": 50.0,
+    "valorFinal": 891.85,
     "rascunho": false,
-    "criadoEm": "2026-09-20T22:00:00.000Z",
+    "status": "AGUARDANDO",
+    "validadeAte": "2026-12-31",
+    "condicaoPagamento": "50% adiantamento, saldo na entrega",
+    "prazoEntrega": "5 dias úteis",
+    "observacoes": "Valores sujeitos à confirmação",
+    "criadoEm": "2026-12-06T17:00:00Z",
     "cliente": { "id": 1, "nome": "Maria Souza", "telefone": "88999990000", "email": null, "observacoes": null },
-    "servico": { "id": 1, "nome": "Banner", "tipoCalculo": "METRAGEM", "materialId": 1, "tempoOperacaoHoras": null, "custoHoraOperacao": null }
+    "servico": { "id": 1, "nome": "Banner", "tipoCalculo": "METRAGEM", "materialId": 1, "tempoOperacaoHoras": null, "custoHoraOperacao": null },
+    "itens": []
   }
 ]
 ```
-`cliente` e `servico` vêm `null` quando não associados, o que é comum em rascunhos.
+
+`cliente` e `servico` vêm `null` quando não associados. Rascunhos têm `status: "RASCUNHO"` e os campos de custo vêm `null`.
+
+> **Atenção:** os campos `custo*`, `margemBase` e `desconto` são internos. Esta rota ainda não filtra por perfil; a visão interna restrita ao ADMINISTRADOR está prevista como pendência (ver seção 9).
 
 ---
 
 ### GET `/orcamentos/:id`
 
-**O que faz:** consulta um orçamento.
+**O que faz:** consulta um orçamento completo, com cliente, serviço, itens e campos comerciais.
 
 **Recebe:** `id` na URL.
 
-**Retorna (200):** mesmo formato de um item de `GET /orcamentos`.
+**Retorna (200):** mesmo formato de um item de `GET /orcamentos`, com a lista `itens` preenchida:
+```json
+{
+  "id": 1,
+  "numero": "1/1",
+  "status": "AGUARDANDO",
+  "valorFinal": 891.85,
+  "itens": [
+    {
+      "id": 1,
+      "servicoId": 1,
+      "codigo": "I01",
+      "descricao": "Banner sinalização",
+      "largura": 2.5,
+      "altura": 1.2,
+      "quantidade": 2.0,
+      "valorUnitario": 395.24,
+      "valorTotal": 790.48
+    },
+    {
+      "id": 2,
+      "servicoId": 6,
+      "codigo": null,
+      "descricao": "Cartão de visita",
+      "largura": null,
+      "altura": null,
+      "quantidade": 1.0,
+      "valorUnitario": 101.37,
+      "valorTotal": 101.37
+    }
+  ]
+}
+```
 
-**Erros:** `404` se não existir.
+`valorUnitario` e `valorTotal` são **valores de venda**: o valor final é repartido entre os itens na proporção do custo de cada um.
+
+**Erros:** `400` (id inválido); `404` (orçamento não existe).
 
 ---
 
 ### POST `/orcamentos`
 
-**O que faz:** cria um orçamento. Existem dois modos:
+**O que faz:** registra um orçamento ou salva um rascunho.
 
-- **Registrar** (padrão): valida os dados, calcula o custo e grava com `custoTotal` preenchido.
-- **Salvar rascunho** (`"rascunho": true`): grava o que foi informado, sem validar nem calcular. `custoTotal` fica `null`.
+- **Registrar** (padrão): calcula o custo, repartindo o valor final entre os itens, e grava com status `AGUARDANDO` e `numero`. Exige pelo menos um item, seja pelo formato simples (`servicoId`) ou pela lista `itens`.
+- **Salvar rascunho** (`"rascunho": true`): grava o que foi informado, sem calcular nem gravar itens. Status `RASCUNHO`, sem `numero`.
 
-**Recebe (corpo):**
+**Recebe (corpo, formato completo):**
 
 | Campo | Tipo | Obrigatório | Observação |
 |-------|------|:-----------:|------------|
-| `rascunho` | boolean | não | só `true` ativa o modo rascunho |
+| `rascunho` | boolean | não | `true` salva sem calcular |
 | `clienteId` | number | não | cliente já cadastrado; orçamento pode ficar sem cliente |
-| `servicoId` | number | sim, exceto rascunho | |
-| `largura` | number | só se `METRAGEM` e não rascunho | em metros |
-| `altura` | number | só se `METRAGEM` e não rascunho | em metros |
+| `itens` | array | sim, se não houver `servicoId` | cada item: `servicoId`, `quantidade` (padrão 1), `largura`/`altura` (se `METRAGEM`), `codigo` e `descricao` opcionais |
+| `pessoal` | array | não | cada custo: `descricao`, `horas`, `valorHora` |
+| `equipamentos` | array | não | mesmo formato de `pessoal` |
+| `margemBase` | number | não | lucro desejado pelo dono, em reais; padrão 0 |
+| `desconto` | number | não | não pode ser maior que `margemBase`; padrão 0 |
+| `validadeAte` | string | não | `AAAA-MM-DD` |
+| `condicaoPagamento` | string | não | |
+| `prazoEntrega` | string | não | |
+| `observacoes` | string | não | |
 
+```json
+{
+  "clienteId": 1,
+  "itens": [
+    { "servicoId": 1, "codigo": "I01", "descricao": "Banner sinalização", "largura": 2.5, "altura": 1.2, "quantidade": 2 },
+    { "servicoId": 6, "codigo": "I02", "quantidade": 1 }
+  ],
+  "pessoal": [ { "descricao": "Instalação", "horas": 4, "valorHora": 20 } ],
+  "equipamentos": [ { "descricao": "Plotter", "horas": 2, "valorHora": 120 } ],
+  "margemBase": 500,
+  "desconto": 50,
+  "validadeAte": "2026-12-31",
+  "condicaoPagamento": "50% adiantamento, saldo na entrega",
+  "prazoEntrega": "5 dias úteis",
+  "observacoes": "Valores sujeitos à confirmação"
+}
+```
+
+**Recebe (corpo, formato simples, compatível com versões anteriores):**
 ```json
 { "clienteId": 1, "servicoId": 1, "largura": 2, "altura": 1.5 }
 ```
 
-**Retorna (201):**
-```json
-{
-  "id": 1,
-  "clienteId": 1,
-  "servicoId": 1,
-  "largura": 2,
-  "altura": 1.5,
-  "custoTotal": 55.5,
-  "rascunho": false,
-  "criadoEm": "2026-09-20T22:00:00.000Z"
-}
-```
-Este retorno traz só os campos do orçamento, sem `cliente` e `servico`; para os objetos completos, use o `GET`.
+**Retorna (201):** o orçamento completo, no mesmo formato de `GET /orcamentos/:id`, com `numero`, `status`, `valorFinal`, campos comerciais e a lista `itens`.
 
-**Erros:** `400` (dados obrigatórios ausentes ou inválidos, composição não configurada); `404` (cliente ou serviço não existe).
+**Erros:** `400` (dados inválidos, desconto maior que a margem, item sem `servicoId`, composição não configurada, formato de data inválido); `404` (cliente ou serviço não existe).
 
 ---
 
 ### PUT `/orcamentos/:id`
 
-**O que faz:** edita um orçamento e recalcula o custo. Também serve para **finalizar um rascunho**: envie os dados completos sem `rascunho` (ou com `false`).
+**O que faz:** edita um orçamento. Substitui itens, custos e campos comerciais e recalcula o valor final. Também serve para **finalizar um rascunho**: envie os dados completos sem `rascunho` (ou com `false`). Ao finalizar, o status passa de `RASCUNHO` para `AGUARDANDO` e o `numero` é gerado.
 
-> Substitui todos os campos. O que não for enviado é gravado como `null`, então mande o orçamento completo.
+> Substitui todos os campos. O que não for enviado é gravado como vazio ou zero, então mande o orçamento completo.
+
+> **Regra de bloqueio:** orçamentos em `AGUARDANDO`, `APROVADO`, `EM_PRODUCAO`, `FINALIZADO` ou `CANCELADO` **não podem ser editados**. O cliente já pode ter recebido o valor. Para alterar, registre um novo orçamento. Apenas rascunhos podem ser editados livremente.
 
 **Recebe:** `id` na URL e o mesmo corpo do `POST /orcamentos`.
 
-**Retorna (200):** o orçamento atualizado, no mesmo formato do retorno do `POST /orcamentos`.
+**Retorna (200):** o orçamento atualizado, no mesmo formato do `GET /orcamentos/:id`.
 
-**Erros:** `400`; `404` (orçamento, cliente ou serviço não existe).
+**Erros:**
+- `400`: dados inválidos.
+- `404`: orçamento, cliente ou serviço não existe.
+- `409`: orçamento já está em AGUARDANDO ou etapa posterior (`{ "erro": "Orçamento em AGUARDANDO não pode ser editado. Registre um novo orçamento." }`).
+
+---
+
+### PATCH `/orcamentos/:id/status`
+
+**O que faz:** avança o status comercial e de produção. O fluxo é:
+
+- `AGUARDANDO` → `APROVADO` ou `CANCELADO`
+- `APROVADO` → `EM_PRODUCAO` ou `CANCELADO`
+- `EM_PRODUCAO` → `FINALIZADO` ou `CANCELADO`
+- `FINALIZADO` e `CANCELADO` são etapas finais.
+
+Não é possível voltar uma etapa nem pular etapas. Rascunhos não mudam de status por esta rota: são finalizados pelo `PUT`.
+
+**Recebe (corpo):**
+
+| Campo | Tipo | Obrigatório | Observação |
+|-------|------|:-----------:|------------|
+| `status` | string | sim | `APROVADO`, `EM_PRODUCAO`, `FINALIZADO` ou `CANCELADO` (a etapa de destino) |
+
+```json
+{ "status": "APROVADO" }
+```
+
+**Retorna (200):** o orçamento completo, com o novo status.
+
+**Erros:**
+- `400`: `status` inválido (inclusive valores antigos como `ENVIADO`) ou id inválido.
+- `404`: orçamento não encontrado.
+- `409`: transição não permitida (por exemplo, `EM_PRODUCAO` para `AGUARDANDO`) ou orçamento é rascunho.
+
+---
+
+### GET `/orcamentos/:id/proposta-cliente`
+
+**O que faz:** monta a proposta comercial que será usada para gerar o PDF enviado ao cliente. **Não inclui nenhum custo interno**: pessoal, equipamentos, despesas fixas, margem, desconto e custo de material ficam de fora. Rascunhos não têm proposta.
+
+**Recebe:** `id` na URL.
+
+**Retorna (200):**
+```json
+{
+  "empresa": {
+    "nome": "Deusimar Ferreira de Carvalho Ltda. (Dsilk)",
+    "cnpj": "04.644.984/0001-02",
+    "telefone": "(88) 9.9956-2910",
+    "email": "deusimardsilk@gmail.com",
+    "endereco": "Avn. Dr. Edilberto Frota, nº. 1731 - Fátima II - Crateús/CE"
+  },
+  "cliente": {
+    "nome": "Maria Souza",
+    "telefone": "88999990000",
+    "email": null
+  },
+  "numero": "1/1",
+  "emissao": "2026-12-06",
+  "validadeAte": "2026-12-31",
+  "itens": [
+    {
+      "codigo": "I01",
+      "descricao": "Banner sinalização",
+      "largura": 2.5,
+      "altura": 1.2,
+      "quantidade": 2.0,
+      "valorUnitario": 395.24,
+      "valorTotal": 790.48
+    },
+    {
+      "codigo": null,
+      "descricao": "Cartão de visita",
+      "largura": null,
+      "altura": null,
+      "quantidade": 1.0,
+      "valorUnitario": 101.37,
+      "valorTotal": 101.37
+    }
+  ],
+  "total": 891.85,
+  "condicaoPagamento": "50% adiantamento, saldo na entrega",
+  "prazoEntrega": "5 dias úteis",
+  "observacoes": "Valores sujeitos à confirmação"
+}
+```
+
+`cliente` vem `null` quando o orçamento não tem cliente associado. Os dados da empresa podem ser alterados pela configuração do servidor (`empresa.*` em `application.properties`).
+
+**Erros:**
+- `400`: id inválido.
+- `404`: orçamento não existe.
+- `409`: orçamento é rascunho (`{ "erro": "Rascunhos não possuem proposta. Finalize o orçamento antes." }`).
 
 ---
 
@@ -653,12 +917,25 @@ Exemplo: `GET /planejamento?inicio=2026-09-21`
 
 ---
 
-## Fluxo típico de uso
+## 8. Fluxo típico de uso
 
 1. `POST /funcionarios` para cadastrar o primeiro funcionário.
 2. `GET /funcionarios` e `POST /login` para entrar e obter o token.
 3. `POST /materiais` para cadastrar os materiais.
 4. `POST /servicos` para cadastrar o serviço. Se for `COMPOSICAO`, configure com `PUT /servicos/:id/composicao`.
 5. `POST /clientes` (opcional).
-6. `POST /orcamentos/calcular` para mostrar o custo, e `POST /orcamentos` para registrá-lo.
-7. `POST /atividades` e `GET /planejamento` para organizar a semana.
+6. `POST /orcamentos/calcular` para conferir o custo e o resumo em 4 blocos, e `POST /orcamentos` para registrar. Para orçamento sem cliente e que não deve ser guardado, use o cálculo sem gravar.
+7. `GET /orcamentos/:id/proposta-cliente` para gerar a proposta do cliente, sem custos.
+8. `PATCH /orcamentos/:id/status` para avançar o orçamento: `APROVADO`, `EM_PRODUCAO`, `FINALIZADO`, ou `CANCELADO`.
+9. `GET /clientes/:id/orcamentos` para consultar o histórico do cliente.
+10. `POST /atividades` e `GET /planejamento` para organizar a semana.
+
+---
+
+## 9. Pendências conhecidas
+
+- **Visão interna por perfil:** `GET /orcamentos` e `GET /orcamentos/:id` retornam custos e margem para qualquer perfil autenticado. A restrição ao perfil `ADMINISTRADOR` ainda não foi implementada.
+- **Orçamento sem cliente que não é guardado:** a regra de orçamento provisório (só gerar a proposta, sem gravar) ainda não tem rota própria. Por enquanto, o orçamento sem cliente é gravado normalmente.
+- **Cadastros de equipamento e despesa fixa ainda não usados no orçamento:** os cadastros existem (seção 7), mas o orçamento recebe `horas` e `valorHora` digitados. A ligação para usar o `custoHora` dos cadastros ainda não foi feita.
+- **Geração do PDF:** a rota `GET /orcamentos/:id/proposta-cliente` entrega os dados. A geração do arquivo PDF ainda não foi implementada.
+- **Reprodução das planilhas pela API:** os valores de referência (R$ 3.816,00 e R$ 7.500,00) estão provados nos testes unitários da classe de cálculo. A reprodução pela API depende do cadastro dos materiais das planilhas.
