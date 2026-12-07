@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Input } from '../components/Input';
+import { HelpTooltip } from '../components/HelpTooltip';
 import {
   planejamentoService,
   DiaPlanejamento,
@@ -303,7 +304,15 @@ export const PlanningWeekly: React.FC = () => {
       >
         <div>
           <div className="category-breadcrumb">PRODUÇÃO & AGENDA</div>
-          <h1 className="page-main-title">Planejamento Semanal</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h1 className="page-main-title">Planejamento Semanal</h1>
+            <HelpTooltip
+              titulo="Como funciona o Planejamento Semanal"
+              descricao="Organiza as tarefas da gráfica de segunda a domingo em colunas diárias. Você pode agendar novas atividades em qualquer dia, clicar no cartão para editar/reagendar ou concluir tarefas em 1 clique."
+              formula="Fluxo da tarefa: Pendente → Em andamento → Concluída"
+              exemplo="Clique na bolinha à esquerda do título para concluir/reabrir na hora, ou em 'Iniciar' / 'Concluir' no rodapé do cartão."
+            />
+          </div>
           <p className="page-main-subtitle" style={{ marginBottom: 0 }}>
             Acompanhe o fluxo da semana por cor e etapa: inicie, conclua ou reabra tarefas em 1 clique direto nos cartões.
           </p>
@@ -471,9 +480,15 @@ export const PlanningWeekly: React.FC = () => {
           {/* Barra de Progresso Semanal */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: '240px', flex: '1 1 260px', maxWidth: '380px' }}>
             <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '0.3rem' }}>
-                <span style={{ fontWeight: 700, color: '#0F172A' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem', marginBottom: '0.3rem', gap: '0.4rem' }}>
+                <span style={{ fontWeight: 700, color: '#0F172A', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                   Progresso da semana: {qtdConcluidas} de {totalAtividadesSemana} concluída{qtdConcluidas === 1 ? '' : 's'}
+                  <HelpTooltip
+                    titulo="Cálculo do Progresso Semanal"
+                    descricao="Mostra quantas tarefas agendadas na semana exibida já foram marcadas como concluídas. Cada dia também exibe o selo 'concluídas/total OK', ficando verde quando todas as tarefas do dia são finalizadas."
+                    formula="Progresso (%) = (Tarefas Concluídas ÷ Total da Semana) × 100"
+                    exemplo="3 concluídas de 10 tarefas na semana = 30%."
+                  />
                 </span>
                 <span style={{ fontWeight: 800, color: percentualConcluido === 100 && totalAtividadesSemana > 0 ? '#16A34A' : '#0284C7' }}>
                   {percentualConcluido}%
@@ -530,8 +545,13 @@ export const PlanningWeekly: React.FC = () => {
 
         {/* Linha 3: Legenda / Filtro Interativo por Cor (Categoria) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', marginRight: '0.15rem' }}>
+          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', marginRight: '0.15rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
             COR / ETAPA:
+            <HelpTooltip
+              titulo="Cores e Categorias das Tarefas"
+              descricao="Cada cor identifica visualmente o tipo ou urgência da atividade na fila da gráfica (Produção, Arte/Layout, Prazo, Urgente, Entrega e Compras/Manutenção). Clique em qualquer cor para filtrar o quadro."
+              exemplo="Clique em 'Urgente' (vermelho) para ver apenas as entregas críticas da semana."
+            />
           </span>
           <button
             type="button"
@@ -1074,8 +1094,12 @@ export const PlanningWeekly: React.FC = () => {
 
               {/* Seletor de Status da Tarefa */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.4rem' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.4rem' }}>
                   Status da Tarefa
+                  <HelpTooltip
+                    titulo="Status e Ordenação no Dia"
+                    descricao="Tarefas 'Em andamento' e 'Pendentes' ficam automaticamente no topo da coluna do dia para priorizar o trabalho ativo. Tarefas 'Concluídas' vão para o final com título riscado."
+                  />
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
                   {LISTA_STATUS_ATIVIDADE.map((st) => {
@@ -1106,8 +1130,12 @@ export const PlanningWeekly: React.FC = () => {
 
               {/* Seletor de Cor / Categoria */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.4rem' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.4rem' }}>
                   Cor / Categoria Visual
+                  <HelpTooltip
+                    titulo="Para que serve a Cor?"
+                    descricao="Define a faixa colorida lateral e a etiqueta exibida no cartão, facilitando bater o olho na agenda e distinguir produção, arte, urgências, entregas e manutenção."
+                  />
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }}>
                   {LISTA_CORES_ATIVIDADE.map((corKey) => {
