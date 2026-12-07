@@ -39,6 +39,14 @@ export const clienteService = {
     const response = await api.post<Cliente>('/clientes', payload);
     return response.data;
   },
+
+  /**
+   * Atualiza os dados de um cliente existente (RF003)
+   */
+  async atualizar(id: number | string, payload: ClientePayload): Promise<Cliente> {
+    const response = await api.put<Cliente>(`/clientes/${id}`, payload);
+    return response.data;
+  },
 };
 
 export default clienteService;

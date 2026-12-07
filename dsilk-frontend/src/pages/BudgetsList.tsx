@@ -10,8 +10,9 @@ import {
   LISTA_STATUS_ORCAMENTO,
   resolverStatusOrcamento,
 } from '../services/orcamentoService';
+import { BudgetPdfPreviewModal } from '../components/BudgetPdfPreviewModal';
 import { getApiErrorMessage } from '../types/api';
-import { RefreshCw, AlertCircle, Calculator, Search, CheckCircle, X, Layers } from 'lucide-react';
+import { RefreshCw, AlertCircle, Calculator, Search, CheckCircle, X, Layers, FileText } from 'lucide-react';
 import { HelpTooltip } from '../components/HelpTooltip';
 
 type FiltroStatus = 'TODOS' | StatusOrcamento;
@@ -26,6 +27,7 @@ export const BudgetsList: React.FC = () => {
   const [atualizandoStatusId, setAtualizandoStatusId] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [pdfOrcamentoId, setPdfOrcamentoId] = useState<number | null>(null);
 
   const carregarOrcamentos = async () => {
     try {
@@ -465,22 +467,43 @@ export const BudgetsList: React.FC = () => {
                       <td style={{ fontSize: '0.85rem', color: 'var(--text-light)' }}>
                         {formatarData(orc.criadoEm)}
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: 'var(--dsilk-cyan)',
-                            fontSize: '0.875rem',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            textDecoration: 'underline',
-                          }}
-                        >
-                          {statusAtual === 'RASCUNHO' ? 'Concluir' : 'Editar'}
-                        </button>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.8rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => setPdfOrcamentoId(orc.id)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#E6007E',
+                              fontSize: '0.85rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem',
+                            }}
+                            title="Pré-visualizar e baixar orçamento em PDF (A4)"
+                          >
+                            <FileText size={14} />
+                            PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: 'var(--dsilk-cyan)',
+                              fontSize: '0.875rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              textDecoration: 'underline',
+                            }}
+                          >
+                            {statusAtual === 'RASCUNHO' ? 'Concluir' : 'Editar'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -490,6 +513,12 @@ export const BudgetsList: React.FC = () => {
           </div>
         )}
       </div>
+
+      <BudgetPdfPreviewModal
+        aberto={pdfOrcamentoId !== null}
+        orcamentoId={pdfOrcamentoId}
+        onFechar={() => setPdfOrcamentoId(null)}
+      />
     </DashboardLayout>
   );
 };

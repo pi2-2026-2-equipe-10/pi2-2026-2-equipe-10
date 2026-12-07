@@ -23,6 +23,26 @@ export interface FuncionarioRecurso {
   custoHora?: number | null;
 }
 
+export interface EquipamentoPayload {
+  nome: string;
+  custoHora: number;
+  ativo: boolean;
+}
+
+export interface DespesaFixaPayload {
+  nome: string;
+  custoHora: number;
+  ativo: boolean;
+}
+
+export interface FuncionarioAdminPayload {
+  nome: string;
+  perfil: 'ADMINISTRADOR' | 'FUNCIONARIO';
+  ativo: boolean;
+  custoHora: number;
+  senha?: string;
+}
+
 export const recursosService = {
   /**
    * Lista equipamentos cadastrados com custo/hora (Backend 1 — Bloco 3 Dsilk)
@@ -34,6 +54,16 @@ export const recursosService = {
     return response.data;
   },
 
+  async cadastrarEquipamento(payload: EquipamentoPayload): Promise<Equipamento> {
+    const response = await api.post<Equipamento>('/equipamentos', payload);
+    return response.data;
+  },
+
+  async atualizarEquipamento(id: number, payload: EquipamentoPayload): Promise<Equipamento> {
+    const response = await api.put<Equipamento>(`/equipamentos/${id}`, payload);
+    return response.data;
+  },
+
   /**
    * Lista despesas fixas rateadas por hora (Backend 1 — Bloco 3 Dsilk)
    */
@@ -41,6 +71,34 @@ export const recursosService = {
     const response = await api.get<DespesaFixa[]>('/despesas-fixas', {
       params: { apenasAtivos },
     });
+    return response.data;
+  },
+
+  async cadastrarDespesaFixa(payload: DespesaFixaPayload): Promise<DespesaFixa> {
+    const response = await api.post<DespesaFixa>('/despesas-fixas', payload);
+    return response.data;
+  },
+
+  async atualizarDespesaFixa(id: number, payload: DespesaFixaPayload): Promise<DespesaFixa> {
+    const response = await api.put<DespesaFixa>(`/despesas-fixas/${id}`, payload);
+    return response.data;
+  },
+
+  /**
+   * Gestão completa de colaboradores (exclusivo Administrador)
+   */
+  async listarTodosFuncionarios(): Promise<FuncionarioRecurso[]> {
+    const response = await api.get<FuncionarioRecurso[]>('/funcionarios/todos');
+    return response.data;
+  },
+
+  async cadastrarFuncionarioAdmin(payload: FuncionarioAdminPayload & { senha: string }): Promise<FuncionarioRecurso> {
+    const response = await api.post<FuncionarioRecurso>('/funcionarios', payload);
+    return response.data;
+  },
+
+  async atualizarFuncionario(id: number, payload: FuncionarioAdminPayload): Promise<FuncionarioRecurso> {
+    const response = await api.put<FuncionarioRecurso>(`/funcionarios/${id}`, payload);
     return response.data;
   },
 

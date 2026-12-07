@@ -12,6 +12,7 @@ import {
   CriarOrcamentoPayload,
   CustoInternoOrcamento,
   Resumo4Blocos,
+  PropostaCliente,
 } from '../services/orcamentoService';
 import { servicoService, Servico } from '../services/servicoService';
 import { clienteService, Cliente } from '../services/clienteService';
@@ -25,6 +26,7 @@ import {
 import { CostBlocksPanel, LinhaCustoUI } from '../components/CostBlocksPanel';
 import { BudgetItemsEditor, ItemOrcamentoUI } from '../components/BudgetItemsEditor';
 import { HelpTooltip } from '../components/HelpTooltip';
+import { BudgetPdfPreviewModal } from '../components/BudgetPdfPreviewModal';
 import { getApiErrorMessage } from '../types/api';
 import {
   AlertCircle,
@@ -119,6 +121,7 @@ export const BudgetCalculator: React.FC = () => {
 
   // Modal para cadastro rápido de cliente
   const [modalClienteAberto, setModalClienteAberto] = useState(false);
+  const [pdfPreviewAberto, setPdfPreviewAberto] = useState(false);
   const [novoClienteNome, setNovoClienteNome] = useState('');
   const [novoClienteTelefone, setNovoClienteTelefone] = useState('');
   const [novoClienteEmail, setNovoClienteEmail] = useState('');
@@ -1591,10 +1594,36 @@ export const BudgetCalculator: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '0.45rem',
+                  marginBottom: '0.65rem',
                 }}
               >
                 <Save size={15} />
                 Salvar como Rascunho
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPdfPreviewAberto(true)}
+                disabled={valorTotalExibido == null}
+                style={{
+                  width: '100%',
+                  padding: '0.65rem 1rem',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(230, 0, 126, 0.45)',
+                  backgroundColor: 'rgba(230, 0, 126, 0.14)',
+                  color: '#F9A8D4',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: valorTotalExibido == null ? 'not-allowed' : 'pointer',
+                  opacity: valorTotalExibido == null ? 0.5 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.45rem',
+                }}
+              >
+                <FileText size={15} />
+                Pré-visualizar PDF (A4)
               </button>
             </div>
           </div>
@@ -1706,6 +1735,40 @@ export const BudgetCalculator: React.FC = () => {
           </div>
         </div>
       )}
+      <BudgetPdfPreviewModal
+        aberto={pdfPreviewAberto}
+        orcamentoId={orcamentoIdParam}
+        propostaFallback={{
+          id: orcamentoIdParam ? Number(orcamentoIdParam) : 0,
+          numero: numeroProposta.trim() || null,
+          status: statusOrcamento,
+          criadoEm: new Date().toISOString(),
+          validadeAte: validadeAte || null,
+          condicaoPagamento: condicaoPagamento.trim() || null,
+          prazoEntrega: prazoEntrega.trim() || null,
+          observacoes: observacoes.trim() || null,
+          custoTotal: valorTotalExibido ?? 0,
+          cliente: clienteSelecionado || null,
+          servico: servicoSelecionado || null,
+          largura: largNum || null,
+          altura: altNum || null,
+          itens:
+            modoCalculadora === 'COMPLETO' && itensProposta.length > 0
+              ? itensProposta
+              : [
+                  {
+                    codigo: servicoSelecionado ? `S${String(servicoSelecionado.id).padStart(2, '0')}` : '01',
+                    descricao: servicoSelecionado?.nome || 'Serviço gráfico personalizado',
+                    largura: largNum || null,
+                    altura: altNum || null,
+                    quantidade: 1,
+                    valorUnitario: valorTotalExibido ?? 0,
+                    valorTotal: valorTotalExibido ?? 0,
+                  },
+                ],
+        } as PropostaCliente}
+        onFechar={() => setPdfPreviewAberto(false)}
+      />
     </DashboardLayout>
   );
 };

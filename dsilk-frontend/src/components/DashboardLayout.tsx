@@ -202,6 +202,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
     { name: 'Serviços', path: '/services' },
     { name: 'Orçamentos', path: '/budgets' },
     { name: 'Planejamento', path: '/planning' },
+    ...(isAdmin
+      ? [
+          { name: 'Equipe', path: '/employees' },
+          { name: 'Custos Operacionais', path: '/costs' },
+        ]
+      : []),
   ];
 
   const handleLogout = () => {
