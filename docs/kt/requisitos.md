@@ -38,10 +38,9 @@ Os requisitos que apresentam implementação parcial são:
 
 Para consultar as especificações, os critérios de aceitação e a situação individual dos requisitos, acesse:
 
-- Requisitos Funcionais
-- Situação Final dos Requisitos Funcionais
-- Matriz de Rastreabilidade Final
-
+- [Requisitos Funcionais](https://github.com/pi2-2026-2-equipe-10/pi2-2026-2-equipe-10/blob/baf50884eba73b458f6807229446f08352fa3b6e/docs/requisitos-funcionais.md)
+- [Situação Final dos Requisitos Funcionais](https://github.com/pi2-2026-2-equipe-10/pi2-2026-2-equipe-10/blob/baf50884eba73b458f6807229446f08352fa3b6e/docs/situacao_final_RFs.md)
+- [Matriz de Rastreabilidade Final](https://github.com/pi2-2026-2-equipe-10/pi2-2026-2-equipe-10/blob/baf50884eba73b458f6807229446f08352fa3b6e/docs/matriz-rastreabilidade-dsilk.md)
 ## 3. Regras de Negócio
 
 As regras de negócio estabelecem condições e restrições que determinam o funcionamento das funcionalidades do sistema.
@@ -59,8 +58,7 @@ As regras documentadas para o DSilk abrangem:
 | **RN-07** | Validação do código de recuperação. |
 | **RN-08** | Redefinição de senha. |
 
-O detalhamento das condições e dos exemplos de cada regra está disponível no Documento de Regras de Negócio.
-
+O detalhamento das condições e dos exemplos de cada regra está disponível no [Documento de Regras de Negócio](https://github.com/pi2-2026-2-equipe-10/pi2-2026-2-equipe-10/blob/baf50884eba73b458f6807229446f08352fa3b6e/docs/regras-de-negocios.md).
 ## 4. Perfis de Acesso
 
 O sistema possui dois perfis de acesso, definidos conforme as responsabilidades dos usuários.
