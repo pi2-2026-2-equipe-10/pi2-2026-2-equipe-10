@@ -43,7 +43,7 @@ Documentos que registram as regras que orientam o funcionamento do sistema e as 
 ### 3.4 Mapeamento da API e Rastreabilidade
 Artefatos que relacionam os requisitos às rotas da API e permitem acompanhar suas correspondências com os demais elementos documentados.
 - [Mapeamento de Rotas](https://github.com/pi2-2026-2-equipe-10/pi2-2026-2-equipe-10/blob/09c6d034a70f28b929bdb0b1c14af5dc9bf7ddec/docs/mapeamento-de-rotas.md) — relaciona as rotas da API aos requisitos funcionais correspondentes.
-- [Matriz de Rastreabilidade](https://github.com/pi2-2026-2-equipe-10/pi2-2026-2-equipe-10/blob/09c6d034a70f28b929bdb0b1c14af5dc9bf7ddec/docs/matriz-rastreabilidade-dsilk.md) — centraliza as relações entre os requisitos e os demais artefatos, apoiando o acompanhamento da cobertura e da consistência da documentação.
+- [Matriz de Rastreabilidade](https://github.com/pi2-2026-2-equipe-10/pi2-2026-2-equipe-10/blob/baf50884eba73b458f6807229446f08352fa3b6e/docs/matriz-rastreabilidade-dsilk.md) — centraliza as relações entre os requisitos e os demais artefatos, apoiando o acompanhamento da cobertura e da consistência da documentação.
 
 ## 4. Considerações Finais
 Os artefatos estão organizados por finalidade para facilitar a consulta e o acompanhamento dos requisitos durante o desenvolvimento do sistema Dsilk. Em conjunto, os documentos apoiam a especificação, a modelagem e a rastreabilidade das funcionalidades previstas para o sistema.
