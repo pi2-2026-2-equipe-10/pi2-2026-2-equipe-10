@@ -735,4 +735,28 @@ public class OrcamentoController {
                 o.prazoEntrega(),
                 o.observacoes());
     }
+
+    // DELETE /orcamentos/{id}
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Excluir orçamento em rascunho ou cancelado (RF009)", description = "Exclui um orçamento e seus itens/custos apenas quando está em RASCUNHO ou CANCELADO. Orçamentos ativos devem ser cancelados primeiro.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Orçamento excluído com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "404", description = "Orçamento não encontrado"),
+            @ApiResponse(responseCode = "409", description = "Apenas orçamentos em rascunho ou cancelados podem ser excluídos")
+    })
+    public void excluir(@PathVariable String id) {
+        Orcamento existente = buscar(id);
+        String statusAtual = existente.status() == null ? "" : existente.status().toUpperCase();
+
+        if (!existente.rascunho() && !"RASCUNHO".equals(statusAtual) && !"CANCELADO".equals(statusAtual)) {
+            throw new ApiException(409,
+                    "Apenas orçamentos em rascunho ou cancelados podem ser excluídos. Cancele o orçamento antes, se necessário.");
+        }
+
+        jdbc.sql("DELETE FROM orcamento WHERE id = :id")
+                .param("id", existente.id())
+                .update();
+    }
 }

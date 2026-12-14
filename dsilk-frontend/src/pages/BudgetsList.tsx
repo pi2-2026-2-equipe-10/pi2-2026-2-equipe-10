@@ -11,6 +11,7 @@ import {
   resolverStatusOrcamento,
 } from '../services/orcamentoService';
 import { BudgetPdfPreviewModal } from '../components/BudgetPdfPreviewModal';
+import { ConfirmDeleteAction } from '../components/ConfirmDeleteAction';
 import { getApiErrorMessage } from '../types/api';
 import { RefreshCw, AlertCircle, Calculator, Search, CheckCircle, X, Layers, FileText } from 'lucide-react';
 import { HelpTooltip } from '../components/HelpTooltip';
@@ -28,6 +29,7 @@ export const BudgetsList: React.FC = () => {
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [pdfOrcamentoId, setPdfOrcamentoId] = useState<number | null>(null);
+  const [excluindoId, setExcluindoId] = useState<number | null>(null);
 
   const carregarOrcamentos = async () => {
     try {
@@ -80,6 +82,21 @@ export const BudgetsList: React.FC = () => {
       );
     } finally {
       setAtualizandoStatusId(null);
+    }
+  };
+
+  const handleExcluirOrcamento = async (orc: Orcamento) => {
+    try {
+      setExcluindoId(orc.id);
+      setErro(null);
+      await orcamentoService.excluir(orc.id);
+      setOrcamentos((prev) => prev.filter((item) => item.id !== orc.id));
+      setSucesso(`Orçamento #${orc.id} excluído com sucesso!`);
+      setTimeout(() => setSucesso(null), 4000);
+    } catch (error) {
+      setErro(getApiErrorMessage(error, 'Não foi possível excluir o orçamento.'));
+    } finally {
+      setExcluindoId(null);
     }
   };
 
@@ -503,6 +520,13 @@ export const BudgetsList: React.FC = () => {
                           >
                             {statusAtual === 'RASCUNHO' ? 'Concluir' : 'Editar'}
                           </button>
+                          {(statusAtual === 'RASCUNHO' || statusAtual === 'CANCELADO') && (
+                            <ConfirmDeleteAction
+                              itemLabel={`orçamento #${orc.id}`}
+                              loading={excluindoId === orc.id}
+                              onConfirm={() => handleExcluirOrcamento(orc)}
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>

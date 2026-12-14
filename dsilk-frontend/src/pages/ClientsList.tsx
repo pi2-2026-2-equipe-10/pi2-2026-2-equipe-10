@@ -7,6 +7,7 @@ import { clienteService, Cliente } from '../services/clienteService';
 import { orcamentoService, Orcamento } from '../services/orcamentoService';
 import { getApiErrorMessage } from '../types/api';
 import { BudgetPdfPreviewModal } from '../components/BudgetPdfPreviewModal';
+import { ConfirmDeleteAction } from '../components/ConfirmDeleteAction';
 import { 
   Users, 
   RefreshCw, 
@@ -34,6 +35,7 @@ export const ClientsList: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<number | null>(null);
 
   // Estado do Modal de Perfil do Cliente (TEL-09 / Matriz 5 e 5.1)
   const [clientePerfil, setClientePerfil] = useState<Cliente | null>(null);
@@ -200,6 +202,24 @@ export const ClientsList: React.FC = () => {
       );
     } finally {
       setSalvando(false);
+    }
+  };
+
+  const handleExcluirCliente = async (cli: Cliente) => {
+    try {
+      setExcluindoId(cli.id);
+      setErro(null);
+      await clienteService.excluir(cli.id);
+      if (clientePerfil && clientePerfil.id === cli.id) {
+        fecharPerfilCliente();
+      }
+      setSucesso(`Cliente "${cli.nome}" excluído com sucesso!`);
+      await carregarClientes();
+      setTimeout(() => setSucesso(null), 4500);
+    } catch (error) {
+      setErro(getApiErrorMessage(error, 'Não foi possível excluir o cliente.'));
+    } finally {
+      setExcluindoId(null);
     }
   };
 
@@ -481,6 +501,11 @@ export const ClientsList: React.FC = () => {
                             <Eye size={15} />
                             Ver perfil
                           </button>
+                          <ConfirmDeleteAction
+                            itemLabel={cli.nome}
+                            loading={excluindoId === cli.id}
+                            onConfirm={() => handleExcluirCliente(cli)}
+                          />
                         </div>
                       </td>
                     </tr>

@@ -367,4 +367,34 @@ public class ServicoController {
 
         return buscar(id);
     }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Excluir serviço (RF004)", description = "Exclui um serviço (e sua composição técnica), desde que não possua orçamentos vinculados.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Serviço excluído com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "404", description = "Serviço não encontrado"),
+            @ApiResponse(responseCode = "409", description = "Serviço possui orçamentos vinculados")
+    })
+    public void excluir(@PathVariable String id) {
+        Servico existente = buscar(id);
+
+        int emOrcamentos = jdbc.sql("SELECT COUNT(*) FROM orcamento WHERE servico_id = :id")
+                .param("id", existente.id())
+                .query(Integer.class)
+                .single();
+        int emItens = jdbc.sql("SELECT COUNT(*) FROM item_orcamento WHERE servico_id = :id")
+                .param("id", existente.id())
+                .query(Integer.class)
+                .single();
+        if (emOrcamentos > 0 || emItens > 0) {
+            throw new ApiException(409,
+                    "Não é possível excluir este serviço pois existem orçamentos vinculados a ele.");
+        }
+
+        jdbc.sql("DELETE FROM servico WHERE id = :id")
+                .param("id", existente.id())
+                .update();
+    }
 }

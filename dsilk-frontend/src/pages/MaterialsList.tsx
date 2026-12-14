@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/Button';
 import { materialService, Material } from '../services/materialService';
+import { ConfirmDeleteAction } from '../components/ConfirmDeleteAction';
 import { getApiErrorMessage } from '../types/api';
-import { RefreshCw, AlertCircle, Package, Search } from 'lucide-react';
+import { RefreshCw, AlertCircle, Package, Search, CheckCircle, X } from 'lucide-react';
 
 export const MaterialsList: React.FC = () => {
   const navigate = useNavigate();
@@ -13,6 +14,8 @@ export const MaterialsList: React.FC = () => {
   const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [sucesso, setSucesso] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<number | null>(null);
 
   const carregarMateriais = async () => {
     try {
@@ -30,6 +33,21 @@ export const MaterialsList: React.FC = () => {
   useEffect(() => {
     carregarMateriais();
   }, []);
+
+  const handleExcluirMaterial = async (mat: Material) => {
+    try {
+      setExcluindoId(mat.id);
+      setErro(null);
+      await materialService.excluir(mat.id);
+      setSucesso(`Material "${mat.nome}" excluído com sucesso!`);
+      await carregarMateriais();
+      setTimeout(() => setSucesso(null), 4500);
+    } catch (error) {
+      setErro(getApiErrorMessage(error, 'Não foi possível excluir o material.'));
+    } finally {
+      setExcluindoId(null);
+    }
+  };
 
   const termo = busca.trim().toLowerCase();
   const materiaisFiltrados = termo
@@ -91,6 +109,35 @@ export const MaterialsList: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {sucesso && (
+        <div
+          style={{
+            backgroundColor: '#dcfce7',
+            color: '#15803d',
+            padding: '1rem',
+            borderRadius: '8px',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            border: '1px solid #bbf7d0',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <CheckCircle size={20} />
+            <span>{sucesso}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Fechar aviso"
+            onClick={() => setSucesso(null)}
+            style={{ background: 'none', border: 'none', color: '#15803d', cursor: 'pointer' }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {erro && (
         <div 
@@ -183,13 +230,20 @@ export const MaterialsList: React.FC = () => {
                       {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(mat.custo)}
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      <button 
-                        type="button"
-                        onClick={() => navigate(`/materials/edit/${mat.id}`)} 
-                        className="table-action-link"
-                      >
-                        Editar
-                      </button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.85rem' }}>
+                        <button 
+                          type="button"
+                          onClick={() => navigate(`/materials/edit/${mat.id}`)} 
+                          className="table-action-link"
+                        >
+                          Editar
+                        </button>
+                        <ConfirmDeleteAction
+                          itemLabel={mat.nome}
+                          loading={excluindoId === mat.id}
+                          onConfirm={() => handleExcluirMaterial(mat)}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}

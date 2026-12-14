@@ -77,6 +77,13 @@ export const servicoService = {
     const response = await api.put<Servico>(`/servicos/${id}/composicao`, payload);
     return response.data;
   },
+
+  /**
+   * Exclui um serviço pelo ID (quando não possui orçamentos vinculados)
+   */
+  async excluir(id: number | string): Promise<void> {
+    await api.delete(`/servicos/${id}`);
+  },
 };
 
 export default servicoService;
