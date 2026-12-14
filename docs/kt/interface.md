@@ -1,4 +1,4 @@
-# interface.md — Interface do Dsilk
+# interface.md - Interface do Dsilk
 
 Este documento explica como é a interface do sistema Dsilk: onde está o protótipo, como editá-lo, quais são os padrões visuais e quais componentes existem.
 
@@ -10,8 +10,7 @@ Este documento explica como é a interface do sistema Dsilk: onde está o protó
 
 As telas também estão neste repositório:
 
-- `prototipo/pdf/`: uma tela por arquivo, em PDF.
-- `docs/img/`: as mesmas telas em imagem, usadas no manual.
+- `docs/design/prototipo_pdf`: uma tela por arquivo, em PDF.
 
 ### Como abrir
 
