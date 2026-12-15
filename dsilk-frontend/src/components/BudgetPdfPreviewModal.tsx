@@ -36,13 +36,6 @@ const formatarData = (dataStr?: string | null) => {
   }
 };
 
-const formatarMedidas = (largura?: number | null, altura?: number | null) => {
-  if (!largura || !altura) return '—';
-  const lCm = Math.round(Number(largura) * 100);
-  const aCm = Math.round(Number(altura) * 100);
-  return `${lCm} × ${aCm} cm (${Number(largura).toFixed(2)}m × ${Number(altura).toFixed(2)}m)`;
-};
-
 /**
  * Modal de Pré-visualização Comercial A4 e Exportação em PDF (Issues #96 e #101).
  * Segue o padrão oficial da Dsilk (Orçamento BOB'S Crateús) com sigilo absoluto de custos internos.
@@ -309,26 +302,14 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
                 <table className="a4-items-table">
                   <thead>
                     <tr>
-                      <th>PRODUTOS E SERVIÇOS</th>
-                      <th style={{ textAlign: 'center', width: '72px' }}>CÓD.</th>
-                      <th style={{ textAlign: 'center', width: '145px' }}>MEDIDAS</th>
-                      <th style={{ textAlign: 'center', width: '64px' }}>QUANT.</th>
-                      <th style={{ textAlign: 'right', width: '105px' }}>VALOR UNI.</th>
-                      <th style={{ textAlign: 'right', width: '110px' }}>VALOR TOTAL</th>
+                      <th>PRODUTO</th>
+                      <th style={{ textAlign: 'right', width: '160px' }}>VALOR</th>
                     </tr>
                   </thead>
                   <tbody>
                     {proposta.itens.map((item, idx) => (
                       <tr key={item.id ?? idx}>
                         <td style={{ fontWeight: 600 }}>{item.descricao}</td>
-                        <td style={{ textAlign: 'center', color: '#475569' }}>
-                          {item.codigo || String(idx + 1).padStart(2, '0')}
-                        </td>
-                        <td style={{ textAlign: 'center', fontSize: '0.78rem', color: '#475569' }}>
-                          {formatarMedidas(item.largura, item.altura)}
-                        </td>
-                        <td style={{ textAlign: 'center' }}>{item.quantidade || 1}</td>
-                        <td style={{ textAlign: 'right' }}>{formatarMoeda(item.valorUnitario)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>
                           {formatarMoeda(item.valorTotal)}
                         </td>
@@ -337,9 +318,7 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={5} style={{ textAlign: 'right', fontWeight: 800 }}>
-                        TOTAL
-                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 800 }}>TOTAL</td>
                       <td style={{ textAlign: 'right', fontWeight: 800, fontSize: '1rem', color: '#0F172A' }}>
                         {formatarMoeda(totalCalculado)}
                       </td>
