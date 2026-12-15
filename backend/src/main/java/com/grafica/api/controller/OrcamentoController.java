@@ -32,7 +32,7 @@ import java.util.Set;
 @Tag(name = "Orçamentos e Cálculos", description = "Cálculo de custos, orçamentos com itens, status comercial e proposta ao cliente (RF006 a RF009)")
 public class OrcamentoController {
 
-    private static final Set<String> CAMPOS_COMPLETOS = Set.of("itens", "pessoal", "equipamentos", "margemBase", "desconto");
+    private static final Set<String> CAMPOS_COMPLETOS = Set.of("itens", "materiais", "pessoal", "equipamentos", "despesasFixas", "margemBase", "desconto");
 
     private static final String SELECT_ORCAMENTO = """
             SELECT o.id, o.numero, o.cliente_id, o.servico_id, o.largura, o.altura, o.custo_total,
@@ -104,7 +104,7 @@ public class OrcamentoController {
 
     // POST /orcamentos/calcular
     @PostMapping("/calcular")
-    @Operation(summary = "Calcular custo (RF006/RF007) ou resumo em 4 blocos", description = "Sem os campos novos, retorna { custo } (formato antigo). Com 'itens', 'pessoal', 'equipamentos', 'margemBase' ou 'desconto', retorna o resumo em 4 blocos. Não grava nada.")
+    @Operation(summary = "Calcular custo (RF006/RF007) ou resumo em 4 blocos", description = "Sem os campos novos, retorna { custo } (formato antigo). Com 'itens', 'materiais', 'pessoal', 'equipamentos', 'despesasFixas', 'margemBase' ou 'desconto', retorna o resumo em 4 blocos. Não grava nada.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Cálculo efetuado com sucesso"),
             @ApiResponse(responseCode = "400", description = "Dados inválidos ou serviço sem composição"),
