@@ -1,6 +1,6 @@
 import React from 'react';
 import { Servico } from '../services/servicoService';
-import { ItemOrcamento, arredondarCentavos } from '../services/orcamentoService';
+import { ItemOrcamento, arredondarCentavos, orcamentoService } from '../services/orcamentoService';
 import { Plus, Trash2, Layers } from 'lucide-react';
 import { HelpTooltip } from './HelpTooltip';
 
@@ -63,6 +63,41 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
         return atualizado;
       })
     );
+  };
+
+  const recalcularUnitarioDoServico = async (
+    uid: string,
+    listaAtualizada: ItemOrcamentoUI[],
+    srv: Servico,
+    larg: number | null | undefined,
+    alt: number | null | undefined
+  ) => {
+    try {
+      const ehMetragem = srv.tipoCalculo === 'METRAGEM';
+      if (ehMetragem && (!larg || larg <= 0 || !alt || alt <= 0)) {
+        return;
+      }
+      const res = await orcamentoService.calcular({
+        servicoId: srv.id,
+        ...(ehMetragem ? { largura: larg, altura: alt } : {}),
+      });
+      if (res && typeof res.custo === 'number') {
+        const unit = arredondarCentavos(res.custo);
+        onChangeItens(
+          listaAtualizada.map((it) =>
+            it.uid === uid
+              ? {
+                  ...it,
+                  valorUnitario: unit,
+                  valorTotal: arredondarCentavos((Number(it.quantidade) || 1) * unit),
+                }
+              : it
+          )
+        );
+      }
+    } catch {
+      // Mantém edição manual caso o serviço não tenha composição ainda
+    }
   };
 
   const removerItem = (uid: string) => {
@@ -184,10 +219,29 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     onChange={(e) => {
                       const sid = e.target.value ? Number(e.target.value) : null;
                       const srv = servicosCatalogo.find((s) => s.id === sid);
-                      atualizarItem(item.uid, {
-                        servicoId: sid,
-                        descricao: !item.descricao && srv ? srv.nome : item.descricao,
+                      const ehMetragem = srv?.tipoCalculo === 'METRAGEM';
+                      const novaLarg = ehMetragem ? item.largura || 1 : null;
+                      const novaAlt = ehMetragem ? item.altura || 1 : null;
+                      const novaLista = itens.map((it) => {
+                        if (it.uid !== item.uid) return it;
+                        const srvAnterior = servicosCatalogo.find((s) => s.id === it.servicoId);
+                        const substituirDesc = !it.descricao || (srvAnterior && it.descricao === srvAnterior.nome);
+                        const atualizado: ItemOrcamentoUI = {
+                          ...it,
+                          servicoId: sid,
+                          descricao: substituirDesc && srv ? srv.nome : it.descricao,
+                          largura: novaLarg,
+                          altura: novaAlt,
+                        };
+                        atualizado.valorTotal = arredondarCentavos(
+                          (Number(atualizado.quantidade) || 0) * (Number(atualizado.valorUnitario) || 0)
+                        );
+                        return atualizado;
                       });
+                      onChangeItens(novaLista);
+                      if (srv) {
+                        recalcularUnitarioDoServico(item.uid, novaLista, srv, novaLarg, novaAlt);
+                      }
                     }}
                   >
                     <option value="">Item livre / personalizado</option>
@@ -220,11 +274,17 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     min="0"
                     style={inputCompactStyle}
                     value={item.largura ?? ''}
-                    onChange={(e) =>
-                      atualizarItem(item.uid, {
-                        largura: e.target.value === '' ? null : parseFloat(e.target.value),
-                      })
-                    }
+                    onChange={(e) => {
+                      const novaLarg = e.target.value === '' ? null : parseFloat(e.target.value);
+                      const novaLista = itens.map((it) =>
+                        it.uid === item.uid ? { ...it, largura: novaLarg } : it
+                      );
+                      onChangeItens(novaLista);
+                      const srv = servicosCatalogo.find((s) => s.id === item.servicoId);
+                      if (srv && srv.tipoCalculo === 'METRAGEM') {
+                        recalcularUnitarioDoServico(item.uid, novaLista, srv, novaLarg, item.altura);
+                      }
+                    }}
                     placeholder="—"
                   />
                 </div>
@@ -236,11 +296,17 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     min="0"
                     style={inputCompactStyle}
                     value={item.altura ?? ''}
-                    onChange={(e) =>
-                      atualizarItem(item.uid, {
-                        altura: e.target.value === '' ? null : parseFloat(e.target.value),
-                      })
-                    }
+                    onChange={(e) => {
+                      const novaAlt = e.target.value === '' ? null : parseFloat(e.target.value);
+                      const novaLista = itens.map((it) =>
+                        it.uid === item.uid ? { ...it, altura: novaAlt } : it
+                      );
+                      onChangeItens(novaLista);
+                      const srv = servicosCatalogo.find((s) => s.id === item.servicoId);
+                      if (srv && srv.tipoCalculo === 'METRAGEM') {
+                        recalcularUnitarioDoServico(item.uid, novaLista, srv, item.largura, novaAlt);
+                      }
+                    }}
                     placeholder="—"
                   />
                 </div>

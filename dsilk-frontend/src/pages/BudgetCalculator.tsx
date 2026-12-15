@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '../components/DashboardLayout';
 import {
@@ -102,6 +102,8 @@ export const BudgetCalculator: React.FC = () => {
   const [descontoStr, setDescontoStr] = useState<string>('0');
   const [resumo4BlocosApi, setResumo4BlocosApi] = useState<Resumo4Blocos | null>(null);
   const [calculando4BlocosApi, setCalculando4BlocosApi] = useState(false);
+  const [planilhaAplicadaNosItens, setPlanilhaAplicadaNosItens] = useState(false);
+  const ignorarProximoResetPlanilhaRef = useRef(false);
 
   // Campos Comerciais da Proposta
   const [numeroProposta, setNumeroProposta] = useState<string>('');
@@ -222,8 +224,8 @@ export const BudgetCalculator: React.FC = () => {
           setServicoId(orc.servicoId ?? (listaServicos[0]?.id || ''));
           setLargura(orc.largura != null ? String(orc.largura) : '2.0');
           setAltura(orc.altura != null ? String(orc.altura) : '1.5');
-          if (orc.custoTotal != null) {
-            setCustoCalculadoRapido(orc.custoTotal);
+          if (orc.valorFinal != null || orc.custoTotal != null) {
+            setCustoCalculadoRapido(orc.valorFinal ?? orc.custoTotal ?? null);
           }
 
           setNumeroProposta(orc.numero || '');
@@ -241,6 +243,8 @@ export const BudgetCalculator: React.FC = () => {
           }));
           if (itensExistentes.length > 0) {
             setItensProposta(itensExistentes);
+            ignorarProximoResetPlanilhaRef.current = true;
+            setPlanilhaAplicadaNosItens(true);
           }
 
           const custos = orc.custosInternos || [];
@@ -352,7 +356,16 @@ export const BudgetCalculator: React.FC = () => {
     return () => clearTimeout(timer);
   }, [servicoId, largura, altura, loadingDados, servicos, modoCalculadora, recalcularNaApiRapido]);
 
-  // Sincronização opcional dos 4 blocos com POST /orcamentos/calcular (contrato Issue #99)
+  // Reseta a flag de planilha aplicada sempre que o usuário alterar qualquer bloco
+  useEffect(() => {
+    if (ignorarProximoResetPlanilhaRef.current) {
+      ignorarProximoResetPlanilhaRef.current = false;
+      return;
+    }
+    setPlanilhaAplicadaNosItens(false);
+  }, [linhasMateriais, linhasPessoal, linhasEquipamentos, linhasDespesasFixas, margemBaseStr, descontoStr]);
+
+  // Sincronização dos 4 blocos com POST /orcamentos/calcular (contrato Backend 2)
   useEffect(() => {
     if (loadingDados || !temDados4Blocos) {
       setResumo4BlocosApi(null);
@@ -366,50 +379,56 @@ export const BudgetCalculator: React.FC = () => {
         const margemBase = parseFloat(margemBaseStr.replace(',', '.')) || 0;
         const desconto = parseFloat(descontoStr.replace(',', '.')) || 0;
 
+        const pessoalValido = linhasPessoal
+          .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+          .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao: descricao.trim(),
+            horas: quantidadeHoras,
+            valorHora: valorUnitario,
+            quantidadeHoras,
+            valorUnitario,
+          }));
+
+        const equipamentosValido = [...linhasEquipamentos, ...linhasDespesasFixas]
+          .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+          .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao: descricao.trim(),
+            horas: quantidadeHoras,
+            valorHora: valorUnitario,
+            quantidadeHoras,
+            valorUnitario,
+          }));
+
         const resp = await orcamentoService.calcular({
-          materiais: linhasMateriais.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
-            referenciaId,
-            descricao,
-            quantidadeHoras,
-            valorUnitario,
-          })),
-          pessoal: linhasPessoal.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
-            referenciaId,
-            descricao,
-            quantidadeHoras,
-            valorUnitario,
-          })),
-          equipamentos: linhasEquipamentos.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
-            referenciaId,
-            descricao,
-            quantidadeHoras,
-            valorUnitario,
-          })),
-          despesasFixas: linhasDespesasFixas.map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
-            referenciaId,
-            descricao,
-            quantidadeHoras,
-            valorUnitario,
-          })),
+          pessoal: pessoalValido,
+          equipamentos: equipamentosValido,
           margemBase,
           desconto,
         });
 
-        // Se o Backend 2 retornou o detalhamento de 4 blocos, usa exatamente o retorno oficial
-        if (!cancelado && resp.valorFinal != null && resp.totalMaterial != null) {
+        // Preserva materiais manuais do Bloco 1 e aplica retorno oficial de pessoal, equip/fixas e margem
+        if (!cancelado && resp.valorFinal != null) {
+          const totalMaterialBloco1 = resumo4BlocosLocal.totalMaterial;
+          const totalPessoalApi = resp.totalPessoal ?? resumo4BlocosLocal.totalPessoal;
+          const totalEquipApi = resp.totalEquipamentosFixas ?? resumo4BlocosLocal.totalEquipamentosFixas;
+          const margemLiqApi = resp.margemLiquida ?? resumo4BlocosLocal.margemLiquida;
           setResumo4BlocosApi({
             ...resumo4BlocosLocal,
-            totalMaterial: resp.totalMaterial,
-            totalPessoal: resp.totalPessoal ?? resumo4BlocosLocal.totalPessoal,
-            totalEquipamentosFixas: resp.totalEquipamentosFixas ?? resumo4BlocosLocal.totalEquipamentosFixas,
-            margemLiquida: resp.margemLiquida ?? resumo4BlocosLocal.margemLiquida,
-            valorFinal: resp.valorFinal,
+            totalMaterial: totalMaterialBloco1,
+            totalPessoal: totalPessoalApi,
+            totalEquipamentosFixas: totalEquipApi,
+            margemLiquida: margemLiqApi,
+            valorFinal: arredondarCentavos(
+              totalMaterialBloco1 + totalPessoalApi + totalEquipApi + margemLiqApi
+            ),
           });
         } else if (!cancelado) {
           setResumo4BlocosApi(null);
         }
       } catch {
-        // Enquanto Backend 2 não está ativo no servidor, mantém o cálculo local com precisão de centavos
+        // Fallback para cálculo local com precisão de centavos
         if (!cancelado) setResumo4BlocosApi(null);
       } finally {
         if (!cancelado) setCalculando4BlocosApi(false);
@@ -460,6 +479,7 @@ export const BudgetCalculator: React.FC = () => {
 
   const handleAplicarValorPlanilhaNosItens = (valorFinal: number) => {
     setModoCalculadora('COMPLETO');
+    setPlanilhaAplicadaNosItens(true);
     setItensProposta((prev) => {
       if (prev.length === 0) {
         return [
@@ -479,11 +499,15 @@ export const BudgetCalculator: React.FC = () => {
       if (prev.length === 1) {
         const unico = prev[0];
         const qtd = unico.quantidade > 0 ? unico.quantidade : 1;
+        const novoTotal =
+          !planilhaAplicadaNosItens && (Number(unico.valorTotal) || 0) > 0
+            ? arredondarCentavos(Number(unico.valorTotal) + valorFinal)
+            : arredondarCentavos(valorFinal);
         return [
           {
             ...unico,
-            valorUnitario: arredondarCentavos(valorFinal / qtd),
-            valorTotal: arredondarCentavos(valorFinal),
+            valorUnitario: arredondarCentavos(novoTotal / qtd),
+            valorTotal: novoTotal,
           },
         ];
       }
@@ -505,23 +529,29 @@ export const BudgetCalculator: React.FC = () => {
     });
   };
 
-  // Valor exibido no card principal de resumo
+  // Valor exibido no card principal de resumo (sempre soma itens comerciais + planilha de 4 blocos sem duplicar)
   const valorTotalExibido: number | null = useMemo(() => {
     if (modoCalculadora === 'COMPLETO') {
-      if (itensProposta.length > 0) return totalItensComerciais;
-      if (temDados4Blocos) return resumo4BlocosEfetivo.valorFinal;
+      if (planilhaAplicadaNosItens && totalItensComerciais > 0) {
+        return totalItensComerciais;
+      }
+      if (itensProposta.length > 0 || temDados4Blocos) {
+        return arredondarCentavos(
+          totalItensComerciais + (temDados4Blocos ? resumo4BlocosEfetivo.valorFinal : 0)
+        );
+      }
       return null;
     }
-    if (temDados4Blocos && planilhaExpandida && resumo4BlocosEfetivo.valorFinal > 0) {
-      return resumo4BlocosEfetivo.valorFinal;
+    if (temDados4Blocos) {
+      return arredondarCentavos((custoCalculadoRapido ?? 0) + resumo4BlocosEfetivo.valorFinal);
     }
     return custoCalculadoRapido;
   }, [
     modoCalculadora,
+    planilhaAplicadaNosItens,
     itensProposta.length,
     totalItensComerciais,
     temDados4Blocos,
-    planilhaExpandida,
     resumo4BlocosEfetivo.valorFinal,
     custoCalculadoRapido,
   ]);
@@ -537,6 +567,13 @@ export const BudgetCalculator: React.FC = () => {
       const itemSemDescricao = itensProposta.find((i) => !i.descricao.trim());
       if (!comoRascunho && itemSemDescricao) {
         setErro('Preencha a descrição comercial de todos os itens da proposta.');
+        return;
+      }
+      const itemSemServico = itensProposta.find((i) => !i.servicoId);
+      if (!comoRascunho && itemSemServico) {
+        setErro(
+          'Selecione um serviço do catálogo em cada item da proposta antes de registrar (ou salve como rascunho).'
+        );
         return;
       }
     } else {
@@ -589,6 +626,44 @@ export const BudgetCalculator: React.FC = () => {
         ? 'AGUARDANDO'
         : statusOrcamento;
 
+      const pessoalPayload = linhasPessoal
+        .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+        .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+          referenciaId,
+          descricao: descricao.trim(),
+          horas: quantidadeHoras,
+          valorHora: valorUnitario,
+          quantidadeHoras,
+          valorUnitario,
+        }));
+
+      const equipamentosPayload = [...linhasEquipamentos, ...linhasDespesasFixas]
+        .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+        .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+          referenciaId,
+          descricao: descricao.trim(),
+          horas: quantidadeHoras,
+          valorHora: valorUnitario,
+          quantidadeHoras,
+          valorUnitario,
+        }));
+
+      const itensPayload =
+        modoCalculadora === 'COMPLETO' && itensProposta.length > 0
+          ? itensProposta.map(
+              ({ servicoId: sId, codigo, descricao, largura: l, altura: a, quantidade, valorUnitario, valorTotal }) => ({
+                servicoId: sId ?? null,
+                codigo: codigo?.trim() || undefined,
+                descricao: descricao.trim(),
+                largura: l ?? null,
+                altura: a ?? null,
+                quantidade,
+                valorUnitario,
+                valorTotal,
+              })
+            )
+          : undefined;
+
       const payload: CriarOrcamentoPayload = {
         rascunho: comoRascunho,
         status: statusFinal,
@@ -613,16 +688,9 @@ export const BudgetCalculator: React.FC = () => {
         margemBase: temDados4Blocos ? resumo4BlocosEfetivo.margemBase : null,
         desconto: temDados4Blocos ? resumo4BlocosEfetivo.desconto : null,
         custoTotal: valorTotalExibido,
-        itens: itensProposta.map(({ servicoId: sId, codigo, descricao, largura: l, altura: a, quantidade, valorUnitario, valorTotal }) => ({
-          servicoId: sId ?? null,
-          codigo: codigo?.trim() || undefined,
-          descricao: descricao.trim(),
-          largura: l ?? null,
-          altura: a ?? null,
-          quantidade,
-          valorUnitario,
-          valorTotal,
-        })),
+        ...(itensPayload ? { itens: itensPayload } : {}),
+        ...(pessoalPayload.length > 0 ? { pessoal: pessoalPayload } : {}),
+        ...(equipamentosPayload.length > 0 ? { equipamentos: equipamentosPayload } : {}),
         custosInternos: custosInternosPayload,
       };
 
@@ -1754,7 +1822,17 @@ export const BudgetCalculator: React.FC = () => {
           altura: altNum || null,
           itens:
             modoCalculadora === 'COMPLETO' && itensProposta.length > 0
-              ? itensProposta
+              ? itensProposta.length === 1 && totalItensComerciais === 0 && (valorTotalExibido ?? 0) > 0
+                ? [
+                    {
+                      ...itensProposta[0],
+                      valorUnitario: arredondarCentavos(
+                        (valorTotalExibido ?? 0) / (itensProposta[0].quantidade || 1)
+                      ),
+                      valorTotal: valorTotalExibido ?? 0,
+                    },
+                  ]
+                : itensProposta
               : [
                   {
                     codigo: servicoSelecionado ? `S${String(servicoSelecionado.id).padStart(2, '0')}` : '01',

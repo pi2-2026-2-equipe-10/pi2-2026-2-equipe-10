@@ -113,6 +113,7 @@ export interface Orcamento {
   largura?: number | null;
   altura?: number | null;
   custoTotal?: number | null;
+  valorFinal?: number | null;
   rascunho: boolean;
   criadoEm: string;
   validadeAte?: string | null;
@@ -130,34 +131,31 @@ export interface Orcamento {
   servico?: Servico | null;
 }
 
+export interface CustoBlocoPayload {
+  referenciaId?: number | null;
+  descricao: string;
+  horas?: number;
+  valorHora?: number;
+  quantidadeHoras: number;
+  valorUnitario: number;
+}
+
 export interface CalcularOrcamentoPayload {
   servicoId?: number | null;
   largura?: number | null;
   altura?: number | null;
-  materiais?: Array<{
-    referenciaId?: number | null;
-    descricao: string;
-    quantidadeHoras: number;
-    valorUnitario: number;
+  itens?: Array<{
+    servicoId: number;
+    codigo?: string;
+    descricao?: string;
+    largura?: number | null;
+    altura?: number | null;
+    quantidade?: number;
   }>;
-  pessoal?: Array<{
-    referenciaId?: number | null;
-    descricao: string;
-    quantidadeHoras: number;
-    valorUnitario: number;
-  }>;
-  equipamentos?: Array<{
-    referenciaId?: number | null;
-    descricao: string;
-    quantidadeHoras: number;
-    valorUnitario: number;
-  }>;
-  despesasFixas?: Array<{
-    referenciaId?: number | null;
-    descricao: string;
-    quantidadeHoras: number;
-    valorUnitario: number;
-  }>;
+  materiais?: CustoBlocoPayload[];
+  pessoal?: CustoBlocoPayload[];
+  equipamentos?: CustoBlocoPayload[];
+  despesasFixas?: CustoBlocoPayload[];
   margemBase?: number;
   desconto?: number;
 }
@@ -190,6 +188,8 @@ export interface CriarOrcamentoPayload {
   desconto?: number | null;
   custoTotal?: number | null;
   itens?: ItemOrcamento[];
+  pessoal?: CustoBlocoPayload[];
+  equipamentos?: CustoBlocoPayload[];
   custosInternos?: CustoInternoOrcamento[];
 }
 

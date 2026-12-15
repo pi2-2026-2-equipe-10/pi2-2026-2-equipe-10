@@ -64,28 +64,30 @@ export const Overview: React.FC = () => {
   const orcamentosFinalizados = orcamentos.filter((o) => resolverStatusOrcamento(o) === 'FINALIZADO');
   const orcamentosEmAberto = orcamentosRascunho.length + orcamentosAguardando.length;
 
+  const valorVendaOrcamento = (o: Orcamento) => o.valorFinal ?? o.custoTotal;
+
   const faturamentoConfirmado = orcamentos
     .filter((o) => {
       const st = resolverStatusOrcamento(o);
-      return (st === 'APROVADO' || st === 'EM_PRODUCAO' || st === 'FINALIZADO') && o.custoTotal != null;
+      return (st === 'APROVADO' || st === 'EM_PRODUCAO' || st === 'FINALIZADO') && valorVendaOrcamento(o) != null;
     })
-    .reduce((acc, o) => acc + (o.custoTotal || 0), 0);
+    .reduce((acc, o) => acc + (valorVendaOrcamento(o) || 0), 0);
 
   const faturamentoRegistradoTotal = orcamentos
     .filter((o) => {
       const st = resolverStatusOrcamento(o);
-      return st !== 'RASCUNHO' && st !== 'CANCELADO' && o.custoTotal != null;
+      return st !== 'RASCUNHO' && st !== 'CANCELADO' && valorVendaOrcamento(o) != null;
     })
-    .reduce((acc, o) => acc + (o.custoTotal || 0), 0);
+    .reduce((acc, o) => acc + (valorVendaOrcamento(o) || 0), 0);
 
   const faturamentoPrincipal = faturamentoConfirmado > 0 ? faturamentoConfirmado : faturamentoRegistradoTotal;
 
   const valorEmNegociacao = orcamentos
     .filter((o) => {
       const st = resolverStatusOrcamento(o);
-      return (st === 'RASCUNHO' || st === 'AGUARDANDO') && o.custoTotal != null;
+      return (st === 'RASCUNHO' || st === 'AGUARDANDO') && valorVendaOrcamento(o) != null;
     })
-    .reduce((acc, o) => acc + (o.custoTotal || 0), 0);
+    .reduce((acc, o) => acc + (valorVendaOrcamento(o) || 0), 0);
 
   const totalAtividadesSemana = diasSemana.reduce(
     (acc, d) => acc + (d.atividades ? d.atividades.length : 0),
@@ -407,7 +409,9 @@ export const Overview: React.FC = () => {
                         </div>
                         <div style={{ fontSize: '0.78rem', color: '#64748B' }}>
                           {detalheSecundario}
-                          {orc.custoTotal != null ? ` • ${formatarMoeda(orc.custoTotal)}` : ''}
+                          {valorVendaOrcamento(orc) != null
+                            ? ` • ${formatarMoeda(valorVendaOrcamento(orc) || 0)}`
+                            : ''}
                         </div>
                       </div>
                     </div>

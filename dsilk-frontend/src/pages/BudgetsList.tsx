@@ -442,9 +442,11 @@ export const BudgetsList: React.FC = () => {
                         )}
                       </td>
                       <td>
-                        {orc.custoTotal != null ? (
+                        {(orc.valorFinal ?? orc.custoTotal) != null ? (
                           <span style={{ fontWeight: 700, color: '#16a34a' }}>
-                            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(orc.custoTotal)}
+                            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+                              Number(orc.valorFinal ?? orc.custoTotal)
+                            )}
                           </span>
                         ) : (
                           <span style={{ color: 'var(--text-light)', fontSize: '0.85rem', fontStyle: 'italic' }}>
