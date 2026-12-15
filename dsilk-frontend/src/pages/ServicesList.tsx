@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { servicoService, Servico, ItemComposicao } from '../services/servicoService';
 import { materialService, Material } from '../services/materialService';
+import { ConfirmDeleteAction } from '../components/ConfirmDeleteAction';
 import { getApiErrorMessage } from '../types/api';
 import { 
   RefreshCw, 
@@ -20,6 +21,7 @@ export const ServicesList: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<number | null>(null);
 
   // Estado do formulário "Novo Serviço" inline (Figma Image 3)
   const [formNovoAberto, setFormNovoAberto] = useState(true);
@@ -289,6 +291,21 @@ export const ServicesList: React.FC = () => {
     }
   };
 
+  const handleExcluirServico = async (servico: Servico) => {
+    try {
+      setExcluindoId(servico.id);
+      setErro(null);
+      await servicoService.excluir(servico.id);
+      setSucesso(`Serviço "${servico.nome}" excluído com sucesso!`);
+      await carregarDados();
+      setTimeout(() => setSucesso(null), 4500);
+    } catch (error) {
+      setErro(getApiErrorMessage(error, 'Não foi possível excluir o serviço.'));
+    } finally {
+      setExcluindoId(null);
+    }
+  };
+
   return (
     <DashboardLayout activeMenu="Serviços">
       {/* Cabeçalho da Página (Figma Image 3) */}
@@ -410,6 +427,11 @@ export const ServicesList: React.FC = () => {
                       >
                         Composição
                       </button>
+                      <ConfirmDeleteAction
+                        itemLabel={servico.nome}
+                        loading={excluindoId === servico.id}
+                        onConfirm={() => handleExcluirServico(servico)}
+                      />
                     </div>
                   </td>
                 </tr>

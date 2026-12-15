@@ -35,22 +35,26 @@
 | GET | `/materiais/:id` | 🔒 | RF002 | Consulta um material |
 | POST | `/materiais` | 🔒 | RF001 | Cadastra material |
 | PUT | `/materiais/:id` | 🔒 | RF002 | Edita material |
+| DELETE | `/materiais/:id` | 🔒 | RF002 | Exclui material sem vínculos em serviços/composições (`409` se em uso) |
 | GET | `/clientes` | 🔒 | RF003 | Lista clientes |
 | GET | `/clientes/:id` | 🔒 | RF003 | Consulta um cliente |
 | POST | `/clientes` | 🔒 | RF003 | Cadastra cliente |
 | GET | `/clientes/:id/orcamentos` | 🔒 | RF003 | Histórico de orçamentos do cliente |
 | PUT | `/clientes/:id` | 🔒 | RF003 | Edita cliente |
+| DELETE | `/clientes/:id` | 🔒 | RF003 | Exclui cliente sem orçamentos vinculados (`409` se em uso) |
 | GET | `/servicos` | 🔒 | RF004 | Lista serviços |
 | GET | `/servicos/:id` | 🔒 | RF004/RF005 | Consulta serviço com material e composição |
 | POST | `/servicos` | 🔒 | RF004 | Cadastra serviço |
 | PUT | `/servicos/:id` | 🔒 | RF004 | Edita nome, tipo de cálculo e material vinculado do serviço |
 | PUT | `/servicos/:id/composicao` | 🔒 | RF005 | Configura a composição do serviço |
+| DELETE | `/servicos/:id` | 🔒 | RF004 | Exclui serviço sem orçamentos vinculados (`409` se em uso) |
 | POST | `/orcamentos/calcular` | 🔒 | RF006/RF007 | Calcula o custo sem gravar (formato simples ou em 4 blocos) |
 | GET | `/orcamentos` | 🔒 | RF009 | Lista orçamentos (sem itens) |
 | GET | `/orcamentos/:id` | 🔒 | RF009 | Consulta um orçamento com itens e campos comerciais |
 | POST | `/orcamentos` | 🔒 | RF008 | Registra orçamento (formato simples ou completo) ou salva rascunho |
 | PUT | `/orcamentos/:id` | 🔒 | RF009 | Edita orçamento ou finaliza rascunho (não permitido a partir de AGUARDANDO) |
 | PATCH | `/orcamentos/:id/status` | 🔒 | Sem RF (extra) | Avança o status comercial e de produção |
+| DELETE | `/orcamentos/:id` | 🔒 | RF009 | Exclui orçamento em `RASCUNHO` ou `CANCELADO` (`409` nos demais status) |
 | GET | `/orcamentos/:id/proposta-cliente` | 🔒 | RF009 | Proposta comercial para o cliente, sem custos internos |
 | GET | `/planejamento` | 🔒 | RF010 | Agenda semanal agrupada por dia |
 | POST | `/atividades` | 🔒 | RF011 | Registra atividade em um dia |

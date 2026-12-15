@@ -151,6 +151,32 @@ public class ClienteController {
         return new Cliente(existente.id(), nomeLimpo, telLimpo, emailLimpo, obsLimpa);
     }
 
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Excluir cliente (RF003)", description = "Exclui um cliente pelo ID, desde que não possua orçamentos vinculados.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Cliente excluído com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "404", description = "Cliente não encontrado"),
+            @ApiResponse(responseCode = "409", description = "Cliente possui orçamentos vinculados")
+    })
+    public void excluir(@PathVariable String id) {
+        Cliente existente = buscar(id);
+
+        int qtdOrcamentos = jdbc.sql("SELECT COUNT(*) FROM orcamento WHERE cliente_id = :id")
+                .param("id", existente.id())
+                .query(Integer.class)
+                .single();
+        if (qtdOrcamentos > 0) {
+            throw new ApiException(409,
+                    "Não é possível excluir este cliente pois existem " + qtdOrcamentos + " orçamento(s) vinculado(s) a ele.");
+        }
+
+        jdbc.sql("DELETE FROM cliente WHERE id = :id")
+                .param("id", existente.id())
+                .update();
+    }
+
     // Histórico de orçamentos do cliente (sem rascunhos e sem custos internos)
     public record OrcamentoHistorico(
             int id,

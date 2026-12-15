@@ -47,6 +47,13 @@ export const clienteService = {
     const response = await api.put<Cliente>(`/clientes/${id}`, payload);
     return response.data;
   },
+
+  /**
+   * Exclui um cliente pelo ID (quando não possui orçamentos vinculados)
+   */
+  async excluir(id: number | string): Promise<void> {
+    await api.delete(`/clientes/${id}`);
+  },
 };
 
 export default clienteService;

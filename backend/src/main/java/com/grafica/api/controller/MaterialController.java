@@ -169,4 +169,35 @@ public class MaterialController {
 
         return new Material(idNumerico.intValue(), nomeLimpo, unidadeLimpa, custoDb.doubleValue());
     }
+
+    // DELETE /materiais/{id}
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Excluir material (RF002)", description = "Exclui um material pelo ID, desde que não esteja vinculado a serviços ou composições.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Material excluído com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "404", description = "Material não encontrado"),
+            @ApiResponse(responseCode = "409", description = "Material em uso por serviços ou composições")
+    })
+    public void excluir(@PathVariable String id) {
+        Material existente = buscar(id);
+
+        int emServicos = jdbc.sql("SELECT COUNT(*) FROM servico WHERE material_id = :id")
+                .param("id", existente.id())
+                .query(Integer.class)
+                .single();
+        int emComposicoes = jdbc.sql("SELECT COUNT(*) FROM item_composicao WHERE material_id = :id")
+                .param("id", existente.id())
+                .query(Integer.class)
+                .single();
+        if (emServicos > 0 || emComposicoes > 0) {
+            throw new ApiException(409,
+                    "Não é possível excluir este material pois ele está vinculado a serviços ou composições.");
+        }
+
+        jdbc.sql("DELETE FROM material WHERE id = :id")
+                .param("id", existente.id())
+                .update();
+    }
 }

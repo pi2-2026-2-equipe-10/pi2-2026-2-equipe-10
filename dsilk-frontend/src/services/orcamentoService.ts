@@ -333,6 +333,13 @@ export const orcamentoService = {
   },
 
   /**
+   * Exclui um orçamento em rascunho ou cancelado (RF009)
+   */
+  async excluir(id: number | string): Promise<void> {
+    await api.delete(`/orcamentos/${id}`);
+  },
+
+  /**
    * Obtém a visão comercial segura (sem custos internos, salários ou margem) para PDF A4.
    * Suporta o contrato de Backend 2 (emissao/total/empresa) e faz fallback para GET /orcamentos/:id.
    */

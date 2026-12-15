@@ -45,6 +45,13 @@ export const materialService = {
     const response = await api.put<Material>(`/materiais/${id}`, payload);
     return response.data;
   },
+
+  /**
+   * Exclui um material pelo ID (quando não está vinculado a serviços/composições)
+   */
+  async excluir(id: number | string): Promise<void> {
+    await api.delete(`/materiais/${id}`);
+  },
 };
 
 export default materialService;
