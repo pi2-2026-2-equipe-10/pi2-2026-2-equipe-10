@@ -163,27 +163,31 @@ public class OrcamentoController {
         return BigDecimal.valueOf(custoTotal).setScale(2, RoundingMode.HALF_UP);
     }
 
-    // Itens, custos lançados e os 4 blocos (sem rateio)
+    // Itens comerciais, planilha (materiais, pessoal, equipamentos, despesas fixas) e os 4 blocos
     private Calculo calcularCompleto(Map<String, Object> corpo) {
         List<ItemCalc> itens = lerItens(corpo);
+        List<CustoLancado> materiais = lerCustos(corpo, "materiais", "MATERIAL");
         List<CustoLancado> pessoal = lerCustos(corpo, "pessoal", "PESSOAL");
         List<CustoLancado> equipamentos = lerCustos(corpo, "equipamentos", "EQUIPAMENTO");
+        List<CustoLancado> despesasFixas = lerCustos(corpo, "despesasFixas", "DESPESA_FIXA");
         BigDecimal margemBase = valorOpcional(corpo, "margemBase");
         BigDecimal desconto = valorOpcional(corpo, "desconto");
 
-        List<CalculadoraOrcamento.Linha> materiais = itens.stream()
-                .map(i -> new CalculadoraOrcamento.Linha(BigDecimal.ONE, i.custo()))
-                .toList();
+        // Despesas fixas entram no bloco 3 (equipamentos + despesas fixas), igual ao cálculo do front
+        List<CustoLancado> equipamentosEDespesas = new ArrayList<>(equipamentos);
+        equipamentosEDespesas.addAll(despesasFixas);
 
         CalculadoraOrcamento.Resumo resumo;
         try {
-            resumo = CalculadoraOrcamento.calcular(materiais, linhas(pessoal), linhas(equipamentos), margemBase, desconto);
+            resumo = CalculadoraOrcamento.calcular(
+                    linhas(materiais), linhas(pessoal), linhas(equipamentosEDespesas), margemBase, desconto);
         } catch (IllegalArgumentException e) {
             throw new ApiException(400, e.getMessage());
         }
 
-        List<CustoLancado> custos = new ArrayList<>(pessoal);
-        custos.addAll(equipamentos);
+        List<CustoLancado> custos = new ArrayList<>(materiais);
+        custos.addAll(pessoal);
+        custos.addAll(equipamentosEDespesas);
         return new Calculo(resumo, itens, custos);
     }
 
@@ -257,6 +261,7 @@ public class OrcamentoController {
         return itens;
     }
 
+    // Aceita os nomes que o front envia (quantidadeHoras / valorUnitario) e os nomes antigos (horas / valorHora)
     private static List<CustoLancado> lerCustos(Map<String, Object> corpo, String campo, String tipo) {
         List<CustoLancado> saida = new ArrayList<>();
         Object bruto = corpo == null ? null : corpo.get(campo);
@@ -273,13 +278,13 @@ public class OrcamentoController {
             if (descricao == null) {
                 throw new ApiException(400, "Cada custo de '" + campo + "' precisa de 'descricao'.");
             }
-            Double horas = Validacao.numeroPositivo(m.get("horas"));
+            Double horas = Validacao.numeroPositivo(primeiroValor(m, "quantidadeHoras", "horas"));
             if (horas == null) {
-                throw new ApiException(400, "Cada custo de '" + campo + "' precisa de 'horas' maior que zero.");
+                throw new ApiException(400, "Cada custo de '" + campo + "' precisa de 'quantidadeHoras' maior que zero.");
             }
-            Double valorHora = Validacao.numero(m.get("valorHora"));
+            Double valorHora = Validacao.numero(primeiroValor(m, "valorUnitario", "valorHora"));
             if (valorHora == null || valorHora < 0) {
-                throw new ApiException(400, "Cada custo de '" + campo + "' precisa de 'valorHora' não negativo.");
+                throw new ApiException(400, "Cada custo de '" + campo + "' precisa de 'valorUnitario' não negativo.");
             }
 
             BigDecimal h = BigDecimal.valueOf(horas).setScale(3, RoundingMode.HALF_UP);
@@ -287,6 +292,13 @@ public class OrcamentoController {
             saida.add(new CustoLancado(tipo, descricao, h, v, h.multiply(v).setScale(2, RoundingMode.HALF_UP)));
         }
         return saida;
+    }
+
+    private static Object primeiroValor(Map<?, ?> m, String... chaves) {
+        for (String chave : chaves) {
+            if (m.get(chave) != null) return m.get(chave);
+        }
+        return null;
     }
 
     private static List<CalculadoraOrcamento.Linha> linhas(List<CustoLancado> custos) {
@@ -641,7 +653,7 @@ public class OrcamentoController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    @Operation(summary = "Criar orçamento ou rascunho (RF008)", description = "Aceita 'itens' (lista de serviços com quantidade), 'pessoal' e 'equipamentos' (horas × valor por hora), 'margemBase', 'desconto' e os campos comerciais. O formato antigo ({ servicoId, largura, altura }) continua funcionando.")
+    @Operation(summary = "Criar orçamento ou rascunho (RF008)", description = "Aceita 'itens' (lista de serviços com quantidade), 'materiais', 'pessoal', 'equipamentos', 'despesasFixas' (quantidadeHoras × valorUnitario), 'margemBase', 'desconto' e os campos comerciais. O formato antigo ({ servicoId, largura, altura }) continua funcionando.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Orçamento registrado com sucesso"),
             @ApiResponse(responseCode = "400", description = "Dados ausentes ou inválidos"),
