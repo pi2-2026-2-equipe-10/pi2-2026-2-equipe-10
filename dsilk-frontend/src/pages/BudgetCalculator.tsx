@@ -5,7 +5,7 @@ import {
   orcamentoService,
   StatusOrcamento,
   STATUS_ORCAMENTO_META,
-  LISTA_STATUS_ORCAMENTO,
+  statusPermiteEdicao,
   resolverStatusOrcamento,
   calcular4BlocosLocal,
   arredondarCentavos,
@@ -45,6 +45,8 @@ import {
   Calendar,
   FileText,
   Plus,
+  Copy,
+  Lock,
 } from 'lucide-react';
 
 const MEDIDAS_RAPIDAS = [
@@ -104,6 +106,7 @@ export const BudgetCalculator: React.FC = () => {
   const [calculando4BlocosApi, setCalculando4BlocosApi] = useState(false);
   const [planilhaAplicadaNosItens, setPlanilhaAplicadaNosItens] = useState(false);
   const ignorarProximoResetPlanilhaRef = useRef(false);
+  const duplicandoRef = useRef(false);
 
   // Campos Comerciais da Proposta
   const [numeroProposta, setNumeroProposta] = useState<string>('');
@@ -183,6 +186,10 @@ export const BudgetCalculator: React.FC = () => {
 
   // Carrega todos os catálogos (Clientes, Serviços, Materiais, Recursos Backend 1) e orçamento existente
   useEffect(() => {
+    if (duplicandoRef.current) {
+      duplicandoRef.current = false;
+      return;
+    }
     const carregarTudo = async () => {
       try {
         setLoadingDados(true);
@@ -243,8 +250,11 @@ export const BudgetCalculator: React.FC = () => {
           }));
           if (itensExistentes.length > 0) {
             setItensProposta(itensExistentes);
-            ignorarProximoResetPlanilhaRef.current = true;
-            setPlanilhaAplicadaNosItens(true);
+            // Apenas orçamentos já registrados (não rascunho) têm os 4 blocos rateados dentro dos itens
+            if (!orc.rascunho) {
+              ignorarProximoResetPlanilhaRef.current = true;
+              setPlanilhaAplicadaNosItens(true);
+            }
           }
 
           const custos = orc.custosInternos || [];
@@ -379,6 +389,17 @@ export const BudgetCalculator: React.FC = () => {
         const margemBase = parseFloat(margemBaseStr.replace(',', '.')) || 0;
         const desconto = parseFloat(descontoStr.replace(',', '.')) || 0;
 
+        const materiaisValido = linhasMateriais
+          .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+          .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao: descricao.trim(),
+            horas: quantidadeHoras,
+            valorHora: valorUnitario,
+            quantidadeHoras,
+            valorUnitario,
+          }));
+
         const pessoalValido = linhasPessoal
           .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
           .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
@@ -390,7 +411,18 @@ export const BudgetCalculator: React.FC = () => {
             valorUnitario,
           }));
 
-        const equipamentosValido = [...linhasEquipamentos, ...linhasDespesasFixas]
+        const equipamentosValido = linhasEquipamentos
+          .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+          .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+            referenciaId,
+            descricao: descricao.trim(),
+            horas: quantidadeHoras,
+            valorHora: valorUnitario,
+            quantidadeHoras,
+            valorUnitario,
+          }));
+
+        const despesasFixasValido = linhasDespesasFixas
           .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
           .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
             referenciaId,
@@ -402,27 +434,27 @@ export const BudgetCalculator: React.FC = () => {
           }));
 
         const resp = await orcamentoService.calcular({
+          materiais: materiaisValido,
           pessoal: pessoalValido,
           equipamentos: equipamentosValido,
+          despesasFixas: despesasFixasValido,
           margemBase,
           desconto,
         });
 
-        // Preserva materiais manuais do Bloco 1 e aplica retorno oficial de pessoal, equip/fixas e margem
+        // Aplica retorno oficial dos 4 blocos (inclui materiais do Bloco 1, pessoal, equip/fixas e margem)
         if (!cancelado && resp.valorFinal != null) {
-          const totalMaterialBloco1 = resumo4BlocosLocal.totalMaterial;
+          const totalMaterialApi = resp.totalMaterial ?? resumo4BlocosLocal.totalMaterial;
           const totalPessoalApi = resp.totalPessoal ?? resumo4BlocosLocal.totalPessoal;
           const totalEquipApi = resp.totalEquipamentosFixas ?? resumo4BlocosLocal.totalEquipamentosFixas;
           const margemLiqApi = resp.margemLiquida ?? resumo4BlocosLocal.margemLiquida;
           setResumo4BlocosApi({
             ...resumo4BlocosLocal,
-            totalMaterial: totalMaterialBloco1,
+            totalMaterial: totalMaterialApi,
             totalPessoal: totalPessoalApi,
             totalEquipamentosFixas: totalEquipApi,
             margemLiquida: margemLiqApi,
-            valorFinal: arredondarCentavos(
-              totalMaterialBloco1 + totalPessoalApi + totalEquipApi + margemLiqApi
-            ),
+            valorFinal: resp.valorFinal,
           });
         } else if (!cancelado) {
           setResumo4BlocosApi(null);
@@ -569,13 +601,6 @@ export const BudgetCalculator: React.FC = () => {
         setErro('Preencha a descrição comercial de todos os itens da proposta.');
         return;
       }
-      const itemSemServico = itensProposta.find((i) => !i.servicoId);
-      if (!comoRascunho && itemSemServico) {
-        setErro(
-          'Selecione um serviço do catálogo em cada item da proposta antes de registrar (ou salve como rascunho).'
-        );
-        return;
-      }
     } else {
       if (!comoRascunho && !servicoId) {
         setErro('Selecione um serviço antes de registrar o orçamento.');
@@ -626,6 +651,17 @@ export const BudgetCalculator: React.FC = () => {
         ? 'AGUARDANDO'
         : statusOrcamento;
 
+      const materiaisPayload = linhasMateriais
+        .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+        .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+          referenciaId,
+          descricao: descricao.trim(),
+          horas: quantidadeHoras,
+          valorHora: valorUnitario,
+          quantidadeHoras,
+          valorUnitario,
+        }));
+
       const pessoalPayload = linhasPessoal
         .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
         .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
@@ -637,7 +673,18 @@ export const BudgetCalculator: React.FC = () => {
           valorUnitario,
         }));
 
-      const equipamentosPayload = [...linhasEquipamentos, ...linhasDespesasFixas]
+      const equipamentosPayload = linhasEquipamentos
+        .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
+        .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
+          referenciaId,
+          descricao: descricao.trim(),
+          horas: quantidadeHoras,
+          valorHora: valorUnitario,
+          quantidadeHoras,
+          valorUnitario,
+        }));
+
+      const despesasFixasPayload = linhasDespesasFixas
         .filter((l) => l.quantidadeHoras > 0 && l.descricao.trim())
         .map(({ referenciaId, descricao, quantidadeHoras, valorUnitario }) => ({
           referenciaId,
@@ -689,8 +736,10 @@ export const BudgetCalculator: React.FC = () => {
         desconto: temDados4Blocos ? resumo4BlocosEfetivo.desconto : null,
         custoTotal: valorTotalExibido,
         ...(itensPayload ? { itens: itensPayload } : {}),
+        ...(materiaisPayload.length > 0 ? { materiais: materiaisPayload } : {}),
         ...(pessoalPayload.length > 0 ? { pessoal: pessoalPayload } : {}),
         ...(equipamentosPayload.length > 0 ? { equipamentos: equipamentosPayload } : {}),
+        ...(despesasFixasPayload.length > 0 ? { despesasFixas: despesasFixasPayload } : {}),
         custosInternos: custosInternosPayload,
       };
 
@@ -753,6 +802,17 @@ export const BudgetCalculator: React.FC = () => {
     filtroTipoServico === 'TODOS' ? true : s.tipoCalculo === filtroTipoServico
   );
 
+  const somenteLeitura = Boolean(orcamentoIdParam) && !statusPermiteEdicao(statusOrcamento);
+
+  const handleDuplicarComoNovo = () => {
+    duplicandoRef.current = true;
+    setNumeroProposta('');
+    setStatusOrcamento('AGUARDANDO');
+    setErro(null);
+    setSucesso('Orçamento duplicado! Ajuste os dados e clique em "Registrar Orçamento" para salvar como nova proposta.');
+    navigate('/budgets/new', { replace: true });
+  };
+
   const largNum = parseFloat(largura.replace(',', '.')) || 0;
   const altNum = parseFloat(altura.replace(',', '.')) || 0;
   const areaCalculadaM2 = largNum > 0 && altNum > 0 ? largNum * altNum : 0;
@@ -764,6 +824,66 @@ export const BudgetCalculator: React.FC = () => {
   );
   const custoMaoDeObraComposicao =
     (servicoDetalhado?.tempoOperacaoHoras || 0) * (servicoDetalhado?.custoHoraOperacao || 0);
+
+  const propostaFallbackMemo = useMemo<PropostaCliente>(
+    () => ({
+      id: orcamentoIdParam ? Number(orcamentoIdParam) : 0,
+      numero: numeroProposta.trim() || null,
+      status: statusOrcamento,
+      criadoEm: new Date().toISOString(),
+      validadeAte: validadeAte || null,
+      condicaoPagamento: condicaoPagamento.trim() || null,
+      prazoEntrega: prazoEntrega.trim() || null,
+      observacoes: observacoes.trim() || null,
+      custoTotal: valorTotalExibido ?? 0,
+      total: valorTotalExibido ?? 0,
+      cliente: clienteSelecionado || null,
+      servico: servicoSelecionado || null,
+      largura: largNum || null,
+      altura: altNum || null,
+      itens:
+        modoCalculadora === 'COMPLETO' && itensProposta.length > 0
+          ? itensProposta.length === 1 && totalItensComerciais === 0 && (valorTotalExibido ?? 0) > 0
+            ? [
+                {
+                  ...itensProposta[0],
+                  valorUnitario: arredondarCentavos(
+                    (valorTotalExibido ?? 0) / (itensProposta[0].quantidade || 1)
+                  ),
+                  valorTotal: valorTotalExibido ?? 0,
+                },
+              ]
+            : itensProposta
+          : [
+              {
+                codigo: servicoSelecionado ? `S${String(servicoSelecionado.id).padStart(2, '0')}` : '01',
+                descricao: servicoSelecionado?.nome || 'Serviço gráfico personalizado',
+                largura: largNum || null,
+                altura: altNum || null,
+                quantidade: 1,
+                valorUnitario: valorTotalExibido ?? 0,
+                valorTotal: valorTotalExibido ?? 0,
+              },
+            ],
+    }),
+    [
+      orcamentoIdParam,
+      numeroProposta,
+      statusOrcamento,
+      validadeAte,
+      condicaoPagamento,
+      prazoEntrega,
+      observacoes,
+      valorTotalExibido,
+      clienteSelecionado,
+      servicoSelecionado,
+      largNum,
+      altNum,
+      modoCalculadora,
+      itensProposta,
+      totalItensComerciais,
+    ]
+  );
 
   return (
     <DashboardLayout activeMenu="Orçamentos">
@@ -781,10 +901,16 @@ export const BudgetCalculator: React.FC = () => {
         <div>
           <div className="category-breadcrumb">CALCULADORA DE PROPOSTAS</div>
           <h1 className="page-main-title">
-            {orcamentoIdParam ? `Editar Orçamento #${orcamentoIdParam}` : 'Novo Orçamento'}
+            {orcamentoIdParam
+              ? somenteLeitura
+                ? `Visualizar Orçamento #${orcamentoIdParam}`
+                : `Concluir Rascunho #${orcamentoIdParam}`
+              : 'Novo Orçamento'}
           </h1>
           <p className="page-main-subtitle" style={{ marginBottom: 0 }}>
-            Faça um orçamento rápido por serviço ou monte propostas completas com múltiplos itens e planilha interna em 4 blocos.
+            {somenteLeitura
+              ? 'Proposta já registrada. Visualize os detalhes, emita o PDF ou duplique para gerar uma nova versão.'
+              : 'Faça um orçamento rápido por serviço ou monte propostas completas com múltiplos itens e planilha interna em 4 blocos.'}
           </p>
         </div>
 
@@ -797,6 +923,41 @@ export const BudgetCalculator: React.FC = () => {
           Voltar para Orçamentos
         </button>
       </div>
+
+      {somenteLeitura && (
+        <div
+          style={{
+            backgroundColor: '#EFF6FF',
+            color: '#1E3A8A',
+            padding: '0.95rem 1.25rem',
+            borderRadius: '10px',
+            marginBottom: '1.35rem',
+            border: '1px solid #BFDBFE',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.85rem',
+            fontSize: '0.86rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <Lock size={17} style={{ flexShrink: 0 }} />
+            <span>
+              Orçamento em status <strong>{STATUS_ORCAMENTO_META[statusOrcamento].rotulo}</strong> é somente visualização (não pode ser alterado após registrado).
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-dark"
+            style={{ padding: '0.45rem 0.9rem', fontSize: '0.8rem' }}
+            onClick={handleDuplicarComoNovo}
+          >
+            <Copy size={14} />
+            Duplicar como Novo Orçamento
+          </button>
+        </div>
+      )}
 
       {/* Alternador de Modo: Rápido vs Proposta Completa (4 Blocos / Múltiplos Itens) */}
       <div className="toggle-group" style={{ marginBottom: '1.35rem', alignItems: 'center' }}>
@@ -1328,18 +1489,35 @@ export const BudgetCalculator: React.FC = () => {
                 </div>
                 <div>
                   <label className="cost-field-label">Status Comercial / Produção</label>
-                  <select
-                    className="header-search"
-                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', appearance: 'auto' }}
-                    value={statusOrcamento}
-                    onChange={(e) => setStatusOrcamento(e.target.value as StatusOrcamento)}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      padding: '0.48rem 0.85rem',
+                      borderRadius: '8px',
+                      border: '1px solid #E2E8F0',
+                      backgroundColor: '#F8FAFC',
+                      minHeight: '38px',
+                    }}
                   >
-                    {LISTA_STATUS_ORCAMENTO.map((st) => (
-                      <option key={st} value={st}>
-                        {STATUS_ORCAMENTO_META[st].rotulo}
-                      </option>
-                    ))}
-                  </select>
+                    <span
+                      style={{
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        padding: '0.18rem 0.6rem',
+                        borderRadius: '999px',
+                        backgroundColor: STATUS_ORCAMENTO_META[statusOrcamento].corFundo,
+                        color: STATUS_ORCAMENTO_META[statusOrcamento].corTexto,
+                        border: `1px solid ${STATUS_ORCAMENTO_META[statusOrcamento].corBorda}`,
+                      }}
+                    >
+                      {STATUS_ORCAMENTO_META[statusOrcamento].rotulo}
+                    </span>
+                    <span style={{ fontSize: '0.73rem', color: '#64748B' }}>
+                      {somenteLeitura ? 'Altere o avanço na lista de Orçamentos' : 'Definido ao registrar ou salvar rascunho'}
+                    </span>
+                  </div>
                 </div>
                 <div>
                   <label className="cost-field-label">Validade até</label>
@@ -1629,45 +1807,59 @@ export const BudgetCalculator: React.FC = () => {
                 </div>
               )}
 
-              <button
-                type="button"
-                className="btn-cyan"
-                onClick={() => handleSalvar(false)}
-                disabled={salvando || calculando || (modoCalculadora === 'RAPIDO' && valorTotalExibido == null)}
-                style={{ width: '100%', marginBottom: '0.75rem' }}
-              >
-                <Calculator size={17} />
-                {salvando
-                  ? 'Salvando...'
-                  : orcamentoIdParam
-                  ? 'Salvar e Atualizar Proposta'
-                  : 'Registrar Orçamento'}
-              </button>
+              {somenteLeitura ? (
+                <button
+                  type="button"
+                  className="btn-cyan"
+                  onClick={handleDuplicarComoNovo}
+                  style={{ width: '100%', marginBottom: '0.75rem' }}
+                >
+                  <Copy size={16} />
+                  Duplicar como Novo Orçamento
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn-cyan"
+                    onClick={() => handleSalvar(false)}
+                    disabled={salvando || calculando || (modoCalculadora === 'RAPIDO' && valorTotalExibido == null)}
+                    style={{ width: '100%', marginBottom: '0.75rem' }}
+                  >
+                    <Calculator size={17} />
+                    {salvando
+                      ? 'Salvando...'
+                      : orcamentoIdParam
+                      ? 'Concluir e Registrar Proposta'
+                      : 'Registrar Orçamento'}
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => handleSalvar(true)}
-                disabled={salvando}
-                style={{
-                  width: '100%',
-                  padding: '0.65rem 1rem',
-                  borderRadius: '8px',
-                  border: '1px solid #3F3F46',
-                  backgroundColor: '#27272A',
-                  color: '#E2E8F0',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.45rem',
-                  marginBottom: '0.65rem',
-                }}
-              >
-                <Save size={15} />
-                Salvar como Rascunho
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSalvar(true)}
+                    disabled={salvando}
+                    style={{
+                      width: '100%',
+                      padding: '0.65rem 1rem',
+                      borderRadius: '8px',
+                      border: '1px solid #3F3F46',
+                      backgroundColor: '#27272A',
+                      color: '#E2E8F0',
+                      fontSize: '0.85rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      marginBottom: '0.65rem',
+                    }}
+                  >
+                    <Save size={15} />
+                    Salvar como Rascunho
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -1805,46 +1997,8 @@ export const BudgetCalculator: React.FC = () => {
       )}
       <BudgetPdfPreviewModal
         aberto={pdfPreviewAberto}
-        orcamentoId={orcamentoIdParam}
-        propostaFallback={{
-          id: orcamentoIdParam ? Number(orcamentoIdParam) : 0,
-          numero: numeroProposta.trim() || null,
-          status: statusOrcamento,
-          criadoEm: new Date().toISOString(),
-          validadeAte: validadeAte || null,
-          condicaoPagamento: condicaoPagamento.trim() || null,
-          prazoEntrega: prazoEntrega.trim() || null,
-          observacoes: observacoes.trim() || null,
-          custoTotal: valorTotalExibido ?? 0,
-          cliente: clienteSelecionado || null,
-          servico: servicoSelecionado || null,
-          largura: largNum || null,
-          altura: altNum || null,
-          itens:
-            modoCalculadora === 'COMPLETO' && itensProposta.length > 0
-              ? itensProposta.length === 1 && totalItensComerciais === 0 && (valorTotalExibido ?? 0) > 0
-                ? [
-                    {
-                      ...itensProposta[0],
-                      valorUnitario: arredondarCentavos(
-                        (valorTotalExibido ?? 0) / (itensProposta[0].quantidade || 1)
-                      ),
-                      valorTotal: valorTotalExibido ?? 0,
-                    },
-                  ]
-                : itensProposta
-              : [
-                  {
-                    codigo: servicoSelecionado ? `S${String(servicoSelecionado.id).padStart(2, '0')}` : '01',
-                    descricao: servicoSelecionado?.nome || 'Serviço gráfico personalizado',
-                    largura: largNum || null,
-                    altura: altNum || null,
-                    quantidade: 1,
-                    valorUnitario: valorTotalExibido ?? 0,
-                    valorTotal: valorTotalExibido ?? 0,
-                  },
-                ],
-        } as PropostaCliente}
+        orcamentoId={somenteLeitura ? orcamentoIdParam : null}
+        propostaFallback={propostaFallbackMemo}
         onFechar={() => setPdfPreviewAberto(false)}
       />
     </DashboardLayout>

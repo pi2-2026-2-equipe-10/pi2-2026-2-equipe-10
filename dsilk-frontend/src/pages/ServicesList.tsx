@@ -11,17 +11,39 @@ import {
   Trash2, 
   X, 
   CheckCircle,
-  Edit3
+  Edit3,
+  Search
 } from 'lucide-react';
 
 export const ServicesList: React.FC = () => {
 
   const [servicos, setServicos] = useState<Servico[]>([]);
   const [materiais, setMateriais] = useState<Material[]>([]);
+  const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [excluindoId, setExcluindoId] = useState<number | null>(null);
+  const sucessoTimerRef = useRef<number | null>(null);
+
+  const exibirSucesso = (mensagem: string, duracaoMs = 4500) => {
+    setSucesso(mensagem);
+    if (sucessoTimerRef.current) {
+      window.clearTimeout(sucessoTimerRef.current);
+    }
+    sucessoTimerRef.current = window.setTimeout(() => {
+      setSucesso(null);
+      sucessoTimerRef.current = null;
+    }, duracaoMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (sucessoTimerRef.current) {
+        window.clearTimeout(sucessoTimerRef.current);
+      }
+    };
+  }, []);
 
   // Estado do formulário "Novo Serviço" inline (Figma Image 3)
   const [formNovoAberto, setFormNovoAberto] = useState(true);
@@ -46,7 +68,7 @@ export const ServicesList: React.FC = () => {
   const [servicoEmEdicao, setServicoEmEdicao] = useState<Servico | null>(null);
   const [loadingComposicao, setLoadingComposicao] = useState(false);
   const [modalComposicaoAberto, setModalComposicaoAberto] = useState(false);
-  const [itensComposicao, setItensComposicao] = useState<{ materialId: number; quantidade: number }[]>([]);
+  const [itensComposicao, setItensComposicao] = useState<{ materialId: number; quantidade: string }[]>([]);
   const [tempoOperacao, setTempoOperacao] = useState<string>('');
   const [custoHora, setCustoHora] = useState<string>('');
   const [erroModal, setErroModal] = useState<string | null>(null);
@@ -55,6 +77,7 @@ export const ServicesList: React.FC = () => {
   // Estado do Modal de Edição de Serviço (PUT /servicos/:id)
   const [modalEditarAberto, setModalEditarAberto] = useState(false);
   const [servicoParaEditarId, setServicoParaEditarId] = useState<number | null>(null);
+  const [tipoOriginalEdicao, setTipoOriginalEdicao] = useState<'METRAGEM' | 'COMPOSICAO'>('METRAGEM');
   const [editNome, setEditNome] = useState('');
   const [editTipoCalculo, setEditTipoCalculo] = useState<'METRAGEM' | 'COMPOSICAO'>('METRAGEM');
   const [editMaterialId, setEditMaterialId] = useState<number | ''>('');
@@ -108,7 +131,7 @@ export const ServicesList: React.FC = () => {
         materialId: novoTipoCalculo === 'METRAGEM' ? Number(novoMaterialId) : null,
       });
 
-      setSucesso(`Serviço "${novoServico.nome}" cadastrado com sucesso!`);
+      exibirSucesso(`Serviço "${novoServico.nome}" cadastrado com sucesso!`);
       setNovoNome('');
       await carregarDados();
 
@@ -137,11 +160,11 @@ export const ServicesList: React.FC = () => {
         setItensComposicao(
           detalhes.itens.map((it: ItemComposicao) => ({
             materialId: it.materialId,
-            quantidade: it.quantidade,
+            quantidade: String(it.quantidade),
           }))
         );
       } else {
-        setItensComposicao(materiais.length > 0 ? [{ materialId: materiais[0].id, quantidade: 1 }] : []);
+        setItensComposicao(materiais.length > 0 ? [{ materialId: materiais[0].id, quantidade: '1' }] : []);
       }
 
       setTempoOperacao(detalhes.tempoOperacaoHoras ? String(detalhes.tempoOperacaoHoras) : '');
@@ -178,6 +201,7 @@ export const ServicesList: React.FC = () => {
 
   const abrirModalEditarServico = (servico: Servico) => {
     setServicoParaEditarId(servico.id);
+    setTipoOriginalEdicao(servico.tipoCalculo);
     setEditNome(servico.nome);
     setEditTipoCalculo(servico.tipoCalculo);
     setEditMaterialId(servico.materialId ?? (materiais[0]?.id || ''));
@@ -208,10 +232,12 @@ export const ServicesList: React.FC = () => {
         tipoCalculo: editTipoCalculo,
         materialId: editTipoCalculo === 'METRAGEM' ? Number(editMaterialId) : null,
       });
-      setSucesso(`Serviço "${atualizado.nome}" atualizado com sucesso!`);
+      exibirSucesso(`Serviço "${atualizado.nome}" atualizado com sucesso!`);
       setModalEditarAberto(false);
       await carregarDados();
-      setTimeout(() => setSucesso(null), 4500);
+      if (tipoOriginalEdicao === 'METRAGEM' && editTipoCalculo === 'COMPOSICAO') {
+        abrirModalComposicao(atualizado);
+      }
     } catch (err) {
       setErroEditar(getApiErrorMessage(err, 'Erro ao atualizar serviço.'));
     } finally {
@@ -221,16 +247,22 @@ export const ServicesList: React.FC = () => {
 
   const adicionarLinhaItem = () => {
     if (materiais.length === 0) return;
-    setItensComposicao([...itensComposicao, { materialId: materiais[0].id, quantidade: 1 }]);
+    setItensComposicao([...itensComposicao, { materialId: materiais[0].id, quantidade: '1' }]);
   };
 
   const removerLinhaItem = (index: number) => {
     setItensComposicao(itensComposicao.filter((_, idx) => idx !== index));
   };
 
-  const atualizarItem = (index: number, campo: 'materialId' | 'quantidade', valor: number) => {
+  const atualizarMaterialItem = (index: number, materialId: number) => {
     const novos = [...itensComposicao];
-    novos[index] = { ...novos[index], [campo]: valor };
+    novos[index] = { ...novos[index], materialId };
+    setItensComposicao(novos);
+  };
+
+  const atualizarQuantidadeItem = (index: number, quantidade: string) => {
+    const novos = [...itensComposicao];
+    novos[index] = { ...novos[index], quantidade };
     setItensComposicao(novos);
   };
 
@@ -243,29 +275,41 @@ export const ServicesList: React.FC = () => {
       return;
     }
 
+    const itensNumericos: { materialId: number; quantidade: number }[] = [];
     for (let i = 0; i < itensComposicao.length; i++) {
-      if (!itensComposicao[i].quantidade || itensComposicao[i].quantidade <= 0) {
-        setErroModal(`A quantidade do item ${i + 1} deve ser maior que zero.`);
+      const qtdNum = parseFloat(itensComposicao[i].quantidade.replace(',', '.'));
+      if (isNaN(qtdNum) || qtdNum < 0.001) {
+        setErroModal(`A quantidade do item ${i + 1} deve ser maior ou igual a 0,001.`);
         return;
       }
+      itensNumericos.push({
+        materialId: itensComposicao[i].materialId,
+        quantidade: Math.round(qtdNum * 1000) / 1000,
+      });
     }
 
     let tempoNum: number | null = null;
     let custoHoraNum: number | null = null;
+    const temTempo = tempoOperacao.trim().length > 0;
+    const temCusto = custoHora.trim().length > 0;
 
-    if (tempoOperacao.trim()) {
-      tempoNum = parseFloat(tempoOperacao.replace(',', '.'));
-      if (isNaN(tempoNum) || tempoNum <= 0) {
-        setErroModal('O tempo de operação deve ser um número maior que zero.');
+    if (temTempo || temCusto) {
+      if (!temTempo) {
+        setErroModal('Informe o tempo de produção (horas) quando o custo por hora for preenchido.');
         return;
       }
-      if (!custoHora.trim()) {
+      if (!temCusto) {
         setErroModal('Informe o custo por hora de operação quando o tempo for preenchido.');
         return;
       }
+      tempoNum = parseFloat(tempoOperacao.replace(',', '.'));
+      if (isNaN(tempoNum) || tempoNum < 0.01) {
+        setErroModal('O tempo de operação deve ser um número maior ou igual a 0,01.');
+        return;
+      }
       custoHoraNum = parseFloat(custoHora.replace(',', '.'));
-      if (isNaN(custoHoraNum) || custoHoraNum <= 0) {
-        setErroModal('O custo por hora de operação deve ser maior que zero.');
+      if (isNaN(custoHoraNum) || custoHoraNum < 0.01) {
+        setErroModal('O custo por hora de operação deve ser maior ou igual a 0,01.');
         return;
       }
     }
@@ -275,15 +319,14 @@ export const ServicesList: React.FC = () => {
       setErroModal(null);
 
       await servicoService.configurarComposicao(servicoEmEdicao.id, {
-        itens: itensComposicao,
+        itens: itensNumericos,
         tempoOperacaoHoras: tempoNum,
         custoHoraOperacao: custoHoraNum,
       });
 
-      setSucesso(`Composição do serviço "${servicoEmEdicao.nome}" configurada com sucesso!`);
+      exibirSucesso(`Composição do serviço "${servicoEmEdicao.nome}" configurada com sucesso!`, 5000);
       fecharModalComposicao();
       carregarDados();
-      setTimeout(() => setSucesso(null), 5000);
     } catch (error) {
       setErroModal(getApiErrorMessage(error, 'Erro ao salvar composição do serviço.'));
     } finally {
@@ -296,9 +339,8 @@ export const ServicesList: React.FC = () => {
       setExcluindoId(servico.id);
       setErro(null);
       await servicoService.excluir(servico.id);
-      setSucesso(`Serviço "${servico.nome}" excluído com sucesso!`);
+      exibirSucesso(`Serviço "${servico.nome}" excluído com sucesso!`);
       await carregarDados();
-      setTimeout(() => setSucesso(null), 4500);
     } catch (error) {
       setErro(getApiErrorMessage(error, 'Não foi possível excluir o serviço.'));
     } finally {
@@ -306,22 +348,55 @@ export const ServicesList: React.FC = () => {
     }
   };
 
+  const termoBusca = busca.trim().toLowerCase();
+  const servicosFiltrados = servicos.filter((s) => {
+    if (!termoBusca) return true;
+    const matNome = s.material?.nome || materiais.find((m) => m.id === s.materialId)?.nome || '';
+    return (
+      s.nome.toLowerCase().includes(termoBusca) ||
+      s.tipoCalculo.toLowerCase().includes(termoBusca) ||
+      matNome.toLowerCase().includes(termoBusca)
+    );
+  });
+
   return (
     <DashboardLayout activeMenu="Serviços">
       {/* Cabeçalho da Página (Figma Image 3) */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.75rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <div className="category-breadcrumb">CATÁLOGO</div>
           <h1 className="page-main-title">Serviços</h1>
           <p className="page-main-subtitle">Tipos de serviço personalizado oferecidos pela gráfica.</p>
         </div>
-        <button 
-          type="button" 
-          className="btn-dark"
-          onClick={handleNovoServicoClick}
-        >
-          Novo serviço
-        </button>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <Search size={15} color="#94A3B8" style={{ position: 'absolute', left: '0.75rem' }} />
+            <input
+              type="text"
+              placeholder="Buscar serviço ou material..."
+              className="header-search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              style={{ paddingLeft: '2.2rem', width: '220px', backgroundColor: '#FFFFFF' }}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn-outline-figma"
+            onClick={carregarDados}
+            disabled={loading}
+          >
+            <RefreshCw size={15} />
+            Atualizar
+          </button>
+          <button 
+            type="button" 
+            className="btn-dark"
+            onClick={handleNovoServicoClick}
+          >
+            Novo serviço
+          </button>
+        </div>
       </div>
 
       {/* Alerta de Sucesso */}
@@ -335,12 +410,23 @@ export const ServicesList: React.FC = () => {
             marginBottom: '1.5rem',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'space-between',
             gap: '0.5rem',
             border: '1px solid #bbf7d0',
           }}
         >
-          <CheckCircle size={20} />
-          <span>{sucesso}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <CheckCircle size={20} />
+            <span>{sucesso}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Fechar aviso"
+            onClick={() => setSucesso(null)}
+            style={{ background: 'none', border: 'none', color: '#15803d', cursor: 'pointer' }}
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
 
@@ -393,51 +479,79 @@ export const ServicesList: React.FC = () => {
             <p style={{ fontWeight: 600, fontSize: '1.1rem', marginBottom: '0.5rem' }}>Nenhum serviço cadastrado</p>
             <p style={{ fontSize: '0.9rem', marginBottom: '1.5rem' }}>Cadastre serviços com cálculo por metragem ou composição.</p>
           </div>
+        ) : servicosFiltrados.length === 0 ? (
+          <div style={{ padding: '2.5rem', textAlign: 'center', color: '#64748B' }}>
+            <p style={{ fontWeight: 600, color: '#0F172A', marginBottom: '0.35rem' }}>
+              Nenhum serviço encontrado para "{busca}"
+            </p>
+            <button
+              type="button"
+              onClick={() => setBusca('')}
+              style={{ background: 'none', border: 'none', color: '#009FE3', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}
+            >
+              Limpar busca
+            </button>
+          </div>
         ) : (
-          <table className="dashboard-table">
-            <thead>
-              <tr>
-                <th>NOME DO SERVIÇO</th>
-                <th>TIPO DE CÁLCULO</th>
-                <th style={{ textAlign: 'right' }}>AÇÕES</th>
-              </tr>
-            </thead>
-            <tbody>
-              {servicos.map((servico) => (
-                <tr key={servico.id}>
-                  <td style={{ fontWeight: 700, color: '#0F172A' }}>{servico.nome}</td>
-                  <td style={{ color: '#475569' }}>
-                    {servico.tipoCalculo === 'METRAGEM' ? 'Metragem' : 'Composição'}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.85rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => abrirModalEditarServico(servico)}
-                        className="table-action-link"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-                      >
-                        <Edit3 size={14} />
-                        Editar
-                      </button>
-                      <button 
-                        type="button"
-                        onClick={() => abrirModalComposicao(servico)}
-                        className="table-action-link"
-                      >
-                        Composição
-                      </button>
-                      <ConfirmDeleteAction
-                        itemLabel={servico.nome}
-                        loading={excluindoId === servico.id}
-                        onConfirm={() => handleExcluirServico(servico)}
-                      />
-                    </div>
-                  </td>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="dashboard-table">
+              <thead>
+                <tr>
+                  <th>NOME DO SERVIÇO</th>
+                  <th>TIPO DE CÁLCULO</th>
+                  <th>MATERIAL / FICHA</th>
+                  <th style={{ textAlign: 'right' }}>AÇÕES</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {servicosFiltrados.map((servico) => {
+                  const matVinculado = servico.material || materiais.find((m) => m.id === servico.materialId);
+                  return (
+                    <tr key={servico.id}>
+                      <td style={{ fontWeight: 700, color: '#0F172A' }}>{servico.nome}</td>
+                      <td style={{ color: '#475569' }}>
+                        {servico.tipoCalculo === 'METRAGEM' ? 'Por Metragem (m²)' : 'Por Composição'}
+                      </td>
+                      <td style={{ color: '#64748B', fontSize: '0.85rem' }}>
+                        {servico.tipoCalculo === 'METRAGEM'
+                          ? matVinculado
+                            ? `${matVinculado.nome} (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(matVinculado.custo)}/${matVinculado.unidadeMedida})`
+                            : 'Material não vinculado'
+                          : 'Ficha técnica personalizada'}
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.85rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => abrirModalEditarServico(servico)}
+                            className="table-action-link"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                          >
+                            <Edit3 size={14} />
+                            Editar
+                          </button>
+                          {servico.tipoCalculo === 'COMPOSICAO' && (
+                            <button 
+                              type="button"
+                              onClick={() => abrirModalComposicao(servico)}
+                              className="table-action-link"
+                            >
+                              Composição
+                            </button>
+                          )}
+                          <ConfirmDeleteAction
+                            itemLabel={servico.nome}
+                            loading={excluindoId === servico.id}
+                            onConfirm={() => handleExcluirServico(servico)}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -518,20 +632,26 @@ export const ServicesList: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#0F172A', marginBottom: '0.4rem' }}>
                   Material Vinculado (para cálculo por m²)
                 </label>
-                <select
-                  className="header-search"
-                  style={{ width: '100%', paddingLeft: '1rem', backgroundColor: '#FFFFFF', appearance: 'auto' }}
-                  value={novoMaterialId}
-                  onChange={(e) => setNovoMaterialId(Number(e.target.value))}
-                  disabled={salvandoNovo}
-                  required
-                >
-                  {materiais.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nome} ({new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.custo)}/{m.unidadeMedida})
-                    </option>
-                  ))}
-                </select>
+                {materiais.length === 0 ? (
+                  <div style={{ fontSize: '0.84rem', color: '#B45309', backgroundColor: '#FEF3C7', padding: '0.65rem 0.85rem', borderRadius: '6px', border: '1px solid #FDE68A' }}>
+                    Nenhum material cadastrado ainda. Cadastre um material em <strong>Materiais</strong> antes de criar serviços por metragem.
+                  </div>
+                ) : (
+                  <select
+                    className="header-search"
+                    style={{ width: '100%', paddingLeft: '1rem', backgroundColor: '#FFFFFF', appearance: 'auto' }}
+                    value={novoMaterialId}
+                    onChange={(e) => setNovoMaterialId(Number(e.target.value))}
+                    disabled={salvandoNovo}
+                    required
+                  >
+                    {materiais.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nome} ({new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.custo)}/{m.unidadeMedida})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             )}
 
@@ -547,9 +667,13 @@ export const ServicesList: React.FC = () => {
               <button 
                 type="submit" 
                 className="btn-dark"
-                disabled={salvandoNovo}
+                disabled={salvandoNovo || (novoTipoCalculo === 'METRAGEM' && materiais.length === 0)}
               >
-                {salvandoNovo ? 'Salvando...' : 'Salvar e configurar composição'}
+                {salvandoNovo
+                  ? 'Salvando...'
+                  : novoTipoCalculo === 'COMPOSICAO'
+                  ? 'Salvar e configurar composição'
+                  : 'Salvar Serviço'}
               </button>
             </div>
           </form>
@@ -641,7 +765,7 @@ export const ServicesList: React.FC = () => {
                         className="header-search"
                         style={{ width: '100%', paddingLeft: '0.75rem', backgroundColor: '#FFFFFF', appearance: 'auto' }}
                         value={item.materialId}
-                        onChange={(e) => atualizarItem(index, 'materialId', Number(e.target.value))}
+                        onChange={(e) => atualizarMaterialItem(index, Number(e.target.value))}
                         disabled={salvandoComposicao}
                       >
                         {materiais.map((m) => (
@@ -653,13 +777,13 @@ export const ServicesList: React.FC = () => {
 
                       <input
                         type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="Qtd"
+                        step="0.001"
+                        min="0.001"
+                        placeholder="Ex: 0.025"
                         className="header-search"
                         style={{ width: '100%', paddingLeft: '0.75rem', backgroundColor: '#FFFFFF' }}
                         value={item.quantidade}
-                        onChange={(e) => atualizarItem(index, 'quantidade', parseFloat(e.target.value) || 0)}
+                        onChange={(e) => atualizarQuantidadeItem(index, e.target.value)}
                         disabled={salvandoComposicao}
                         required
                       />
