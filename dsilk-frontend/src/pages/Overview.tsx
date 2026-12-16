@@ -8,6 +8,7 @@ import {
   resolverStatusOrcamento,
 } from '../services/orcamentoService';
 import { planejamentoService, DiaPlanejamento } from '../services/planejamentoService';
+import { materialService, Material, resolverStatusEstoque } from '../services/materialService';
 import { getApiErrorMessage } from '../types/api';
 import { 
   FileText, 
@@ -18,6 +19,7 @@ import {
   ArrowUpRight,
   RefreshCw,
   AlertCircle,
+  AlertTriangle,
   Plus,
   Calendar
 } from 'lucide-react';
@@ -27,6 +29,7 @@ export const Overview: React.FC = () => {
 
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
   const [diasSemana, setDiasSemana] = useState<DiaPlanejamento[]>([]);
+  const [materiais, setMateriais] = useState<Material[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -34,12 +37,14 @@ export const Overview: React.FC = () => {
     try {
       setLoading(true);
       setErro(null);
-      const [listaOrcamentos, agendaSemana] = await Promise.all([
+      const [listaOrcamentos, agendaSemana, listaMateriais] = await Promise.all([
         orcamentoService.listar(),
         planejamentoService.obterSemana(),
+        materialService.listar().catch(() => [] as Material[]),
       ]);
       setOrcamentos(listaOrcamentos);
       setDiasSemana(agendaSemana);
+      setMateriais(listaMateriais);
     } catch (err) {
       setErro(getApiErrorMessage(err, 'Não foi possível carregar os indicadores da visão geral.'));
     } finally {
@@ -303,6 +308,53 @@ export const Overview: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Alerta de Estoque Baixo / Zerado (Issue #125) */}
+      {(() => {
+        const materiaisAlerta = materiais.filter(
+          (m) => (m.estoqueMinimo ?? 0) > 0 && resolverStatusEstoque(m) !== 'OK'
+        );
+        if (loading || materiaisAlerta.length === 0) return null;
+        return (
+          <div
+            style={{
+              backgroundColor: '#FFFBEB',
+              border: '1px solid #FCD34D',
+              color: '#92400E',
+              padding: '0.9rem 1.25rem',
+              borderRadius: '10px',
+              marginBottom: '1.35rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+              fontSize: '0.86rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <AlertTriangle size={18} color="#D97706" style={{ flexShrink: 0 }} />
+              <span>
+                <strong>Alerta de Estoque:</strong> {materiaisAlerta.length}{' '}
+                {materiaisAlerta.length === 1 ? 'material está' : 'materiais estão'} abaixo do estoque mínimo (
+                {materiaisAlerta
+                  .slice(0, 3)
+                  .map((m) => `${m.nome}: ${m.quantidadeEstoque ?? 0} ${m.unidadeMedida}`)
+                  .join(', ')}
+                {materiaisAlerta.length > 3 ? ` e +${materiaisAlerta.length - 3}` : ''}).
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-outline-figma"
+              style={{ padding: '0.38rem 0.8rem', fontSize: '0.78rem', borderColor: '#F59E0B', color: '#B45309' }}
+              onClick={() => navigate('/materials')}
+            >
+              Gerenciar Estoque
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Grid Inferior: Pedidos Recentes + Produção da Semana */}
       <div className="overview-bottom-grid">

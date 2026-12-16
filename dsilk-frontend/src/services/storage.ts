@@ -61,11 +61,57 @@ export const removeUser = (): void => {
   }
 };
 
+export interface TokenPayload {
+  id?: number;
+  nome?: string;
+  perfil?: string;
+  exp?: number;
+}
+
+export const getTokenPayload = (): TokenPayload | null => {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const partes = token.split('.');
+    if (partes.length !== 3) return null;
+    const base64 = partes[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = base64.length % 4 === 0 ? '' : '='.repeat(4 - (base64.length % 4));
+    const json = decodeURIComponent(
+      Array.from(atob(base64 + pad))
+        .map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))
+        .join('')
+    );
+    return JSON.parse(json) as TokenPayload;
+  } catch {
+    return null;
+  }
+};
+
+export const isTokenExpired = (): boolean => {
+  const payload = getTokenPayload();
+  if (!payload) return true;
+  if (typeof payload.exp !== 'number') return false;
+  return Date.now() >= payload.exp * 1000;
+};
+
+export const getAuthenticatedRole = (): string => {
+  const payload = getTokenPayload();
+  if (payload?.perfil) return payload.perfil.toUpperCase();
+  const user = getUser();
+  return (user?.perfil || 'FUNCIONARIO').toUpperCase();
+};
+
 export const clearSession = (): void => {
   removeToken();
   removeUser();
 };
 
 export const isAuthenticated = (): boolean => {
-  return Boolean(getToken());
+  const token = getToken();
+  if (!token) return false;
+  if (isTokenExpired()) {
+    clearSession();
+    return false;
+  }
+  return true;
 };

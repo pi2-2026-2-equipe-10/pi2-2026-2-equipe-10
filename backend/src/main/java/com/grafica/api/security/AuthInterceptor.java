@@ -1,24 +1,35 @@
 package com.grafica.api.security;
 
 import com.grafica.api.exception.ApiException;
+import com.grafica.api.model.Funcionario;
+import com.grafica.api.repository.FuncionarioRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+@Component
 public class AuthInterceptor implements HandlerInterceptor {
+
+    private final FuncionarioRepository funcionarios;
+
+    public AuthInterceptor(FuncionarioRepository funcionarios) {
+        this.funcionarios = funcionarios;
+    }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+        String method = request.getMethod();
+        if ("OPTIONS".equalsIgnoreCase(method)) {
             return true;
         }
 
-        // Apenas GET /funcionarios (exato) é rota pública (alimenta a tela de seleção inicial de login)
+        // Apenas GET /funcionarios (exato) é rota pública (seleção inicial na tela de login)
         String uri = request.getRequestURI();
-        if ("GET".equalsIgnoreCase(request.getMethod()) && uri.matches("^/funcionarios/?$")) {
+        if ("GET".equalsIgnoreCase(method) && uri.matches("^/funcionarios/?$")) {
             return true;
         }
 
@@ -32,21 +43,37 @@ public class AuthInterceptor implements HandlerInterceptor {
 
         try {
             Claims claims = JwtUtil.validar(token);
-            request.setAttribute("funcionario", claims);
-            request.setAttribute("funcionarioId", claims.get("id", Integer.class));
-            request.setAttribute("funcionarioNome", claims.get("nome", String.class));
-            String perfil = claims.get("perfil", String.class);
-            request.setAttribute("funcionarioPerfil", perfil);
+            Integer funcionarioId = claims.get("id", Integer.class);
+            if (funcionarioId == null) {
+                throw new ApiException(401, "Token inválido.");
+            }
 
-            // Verificação de autorização por perfil conforme Matriz de Requisitos / docs/perfis-de-acesso.md:
-            // GET /funcionarios/recursos é permitido para qualquer usuário autenticado (cálculo do Bloco 2 no orçamento).
-            // Demais rotas /funcionarios/** exigem perfil ADMINISTRADOR.
-            boolean ehRecursosOrcamento = "GET".equalsIgnoreCase(request.getMethod())
+            // Valida no banco se o colaborador continua ativo e usa o perfil atual (revogação imediata)
+            Funcionario atual = funcionarios.buscarPorId(funcionarioId).orElse(null);
+            if (atual == null || !atual.ativo()) {
+                throw new ApiException(401, "Usuário inativo ou sessão revogada. Faça login novamente.");
+            }
+
+            String perfilAtual = atual.perfil() != null ? atual.perfil() : "FUNCIONARIO";
+            request.setAttribute("funcionario", claims);
+            request.setAttribute("funcionarioId", atual.id());
+            request.setAttribute("funcionarioNome", atual.nome());
+            request.setAttribute("funcionarioPerfil", perfilAtual);
+
+            boolean ehAdmin = "ADMINISTRADOR".equalsIgnoreCase(perfilAtual);
+
+            // Gestão de funcionários exige ADMINISTRADOR (exceto GET /funcionarios/recursos para cálculo de orçamento)
+            boolean ehRecursosOrcamento = "GET".equalsIgnoreCase(method)
                     && uri.matches("^/funcionarios/recursos/?$");
-            if (uri.matches("^/funcionarios(/.*)?$") && !ehRecursosOrcamento) {
-                if (!"ADMINISTRADOR".equalsIgnoreCase(perfil)) {
-                    throw new ApiException(403, "Acesso negado: seu perfil de usuário não tem permissão para gerenciar funcionários.");
-                }
+            if (uri.matches("^/funcionarios(/.*)?$") && !ehRecursosOrcamento && !ehAdmin) {
+                throw new ApiException(403, "Acesso negado: seu perfil de usuário não tem permissão para gerenciar funcionários.");
+            }
+
+            // Mutações em Custos Operacionais (/equipamentos e /despesas-fixas) exigem ADMINISTRADOR; GET permanece autenticado
+            boolean ehMutacaoCustos = !"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)
+                    && (uri.matches("^/equipamentos(/.*)?$") || uri.matches("^/despesas-fixas(/.*)?$"));
+            if (ehMutacaoCustos && !ehAdmin) {
+                throw new ApiException(403, "Acesso negado: apenas administradores podem alterar equipamentos ou despesas fixas.");
             }
 
             return true;

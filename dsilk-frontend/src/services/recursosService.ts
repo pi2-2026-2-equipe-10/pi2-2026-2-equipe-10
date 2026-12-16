@@ -64,6 +64,10 @@ export const recursosService = {
     return response.data;
   },
 
+  async excluirEquipamento(id: number): Promise<void> {
+    await api.delete(`/equipamentos/${id}`);
+  },
+
   /**
    * Lista despesas fixas rateadas por hora (Backend 1 — Bloco 3 Dsilk)
    */
@@ -82,6 +86,10 @@ export const recursosService = {
   async atualizarDespesaFixa(id: number, payload: DespesaFixaPayload): Promise<DespesaFixa> {
     const response = await api.put<DespesaFixa>(`/despesas-fixas/${id}`, payload);
     return response.data;
+  },
+
+  async excluirDespesaFixa(id: number): Promise<void> {
+    await api.delete(`/despesas-fixas/${id}`);
   },
 
   /**

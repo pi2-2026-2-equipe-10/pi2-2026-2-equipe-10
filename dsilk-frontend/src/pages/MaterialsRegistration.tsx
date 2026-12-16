@@ -14,6 +14,8 @@ export const MaterialsRegistration: React.FC = () => {
   const [nome, setNome] = useState('');
   const [unidadeMedida, setUnidadeMedida] = useState('');
   const [custo, setCusto] = useState('');
+  const [quantidadeEstoque, setQuantidadeEstoque] = useState('0');
+  const [estoqueMinimo, setEstoqueMinimo] = useState('0');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -31,6 +33,8 @@ export const MaterialsRegistration: React.FC = () => {
           setNome(data.nome);
           setUnidadeMedida(data.unidadeMedida);
           setCusto(String(data.custo));
+          setQuantidadeEstoque(String(data.quantidadeEstoque ?? 0));
+          setEstoqueMinimo(String(data.estoqueMinimo ?? 0));
         }
       } catch (error) {
         if (isMounted) {
@@ -57,6 +61,8 @@ export const MaterialsRegistration: React.FC = () => {
     const nomeLimpo = nome.trim();
     const unidadeLimpa = unidadeMedida.trim();
     const custoNumerico = parseFloat(custo.replace(',', '.'));
+    const estoqueNum = quantidadeEstoque.trim() ? parseFloat(quantidadeEstoque.replace(',', '.')) : 0;
+    const minimoNum = estoqueMinimo.trim() ? parseFloat(estoqueMinimo.replace(',', '.')) : 0;
 
     if (!nomeLimpo) {
       setErro('O campo "Nome do material" é obrigatório.');
@@ -68,8 +74,18 @@ export const MaterialsRegistration: React.FC = () => {
       return;
     }
 
-    if (isNaN(custoNumerico) || custoNumerico <= 0) {
-      setErro('O campo "Custo por unidade" é obrigatório e deve ser maior que zero.');
+    if (isNaN(custoNumerico) || custoNumerico < 0.01) {
+      setErro('O campo "Custo por unidade" é obrigatório e deve ser maior ou igual a R$ 0,01.');
+      return;
+    }
+
+    if (isNaN(estoqueNum) || estoqueNum < 0) {
+      setErro('O saldo em estoque deve ser um número maior ou igual a zero.');
+      return;
+    }
+
+    if (isNaN(minimoNum) || minimoNum < 0) {
+      setErro('O estoque mínimo deve ser um número maior ou igual a zero.');
       return;
     }
 
@@ -78,16 +94,18 @@ export const MaterialsRegistration: React.FC = () => {
       const payload = {
         nome: nomeLimpo,
         unidadeMedida: unidadeLimpa,
-        custo: custoNumerico,
+        custo: Math.round(custoNumerico * 100) / 100,
+        quantidadeEstoque: Math.round(estoqueNum * 1000) / 1000,
+        estoqueMinimo: Math.round(minimoNum * 1000) / 1000,
       };
 
       if (isEditing && id) {
         await materialService.editar(id, payload);
+        navigate('/materials', { state: { mensagemSucesso: `Material "${nomeLimpo}" atualizado com sucesso!` } });
       } else {
         await materialService.cadastrar(payload);
+        navigate('/materials', { state: { mensagemSucesso: `Material "${nomeLimpo}" cadastrado com sucesso!` } });
       }
-
-      navigate('/materials');
     } catch (error) {
       setErro(getApiErrorMessage(error, 'Falha ao salvar material. Verifique as informações.'));
     } finally {
@@ -98,18 +116,20 @@ export const MaterialsRegistration: React.FC = () => {
   return (
     <DashboardLayout activeMenu="Materiais">
       <div style={{ marginBottom: '1.75rem' }}>
-        <div className="category-breadcrumb">INSUMOS</div>
+        <div className="category-breadcrumb">INSUMOS & ESTOQUE</div>
         <h1 className="page-main-title">
           {isEditing ? 'Editar Material' : 'Novo Material'}
         </h1>
         <p className="page-main-subtitle">
-          {isEditing ? 'Editar dados e custo do material cadastrado' : 'Cadastrar dados e custo do material'}
+          {isEditing
+            ? 'Editar dados, custo unitário, saldo e estoque mínimo do material.'
+            : 'Cadastrar novo insumo com custo unitário, estoque inicial e alerta mínimo.'}
         </p>
       </div>
 
       <div className="dashboard-card">
         {erro && (
-          <div 
+          <div
             style={{
               backgroundColor: '#fee2e2',
               color: '#b91c1c',
@@ -133,36 +153,37 @@ export const MaterialsRegistration: React.FC = () => {
             <p>Carregando dados do material...</p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1.5rem' }}>
-              <Input 
-                label="Nome do material" 
-                placeholder="Ex: Tinta Cyan 1L" 
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '1.25rem' }}>
+              <Input
+                label="Nome do material *"
+                placeholder="Ex: Tinta Cyan 1L"
+                maxLength={150}
                 value={nome}
                 onChange={(e) => {
                   setNome(e.target.value);
                   setErro(null);
                 }}
                 disabled={submitting}
-                required 
+                required
               />
-              
-              <Input 
-                label="Unidade de Medida" 
-                placeholder="Ex: m², kg, litro, folha, unidade" 
+
+              <Input
+                label="Unidade de Medida *"
+                placeholder="Ex: m², kg, litro, folha, un"
+                maxLength={20}
                 value={unidadeMedida}
                 onChange={(e) => {
                   setUnidadeMedida(e.target.value);
                   setErro(null);
                 }}
                 disabled={submitting}
-                required 
+                required
               />
-              
-              <Input 
-                label="Custo por unidade" 
-                placeholder="0.00" 
+
+              <Input
+                label="Custo por unidade (R$) *"
+                placeholder="0.00"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -172,28 +193,57 @@ export const MaterialsRegistration: React.FC = () => {
                   setErro(null);
                 }}
                 disabled={submitting}
-                required 
+                required
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem' }}>
-              <button 
-                type="button" 
-                className="btn-outline-figma" 
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '1.25rem' }}>
+              <Input
+                label={isEditing ? `Saldo atual em estoque (${unidadeMedida || 'un'})` : `Estoque inicial (${unidadeMedida || 'un'})`}
+                placeholder="0"
+                type="number"
+                step="0.001"
+                min="0"
+                value={quantidadeEstoque}
+                onChange={(e) => {
+                  setQuantidadeEstoque(e.target.value);
+                  setErro(null);
+                }}
+                disabled={submitting}
+              />
+
+              <Input
+                label={`Estoque mínimo para alerta (${unidadeMedida || 'un'})`}
+                placeholder="Ex: 10"
+                type="number"
+                step="0.001"
+                min="0"
+                value={estoqueMinimo}
+                onChange={(e) => {
+                  setEstoqueMinimo(e.target.value);
+                  setErro(null);
+                }}
+                disabled={submitting}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn-outline-figma"
                 onClick={() => navigate('/materials')}
                 disabled={submitting}
               >
                 Cancelar
               </button>
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 className="btn-dark"
                 disabled={submitting}
               >
                 {submitting ? 'Salvando...' : isEditing ? 'Atualizar Material' : 'Salvar Material'}
               </button>
             </div>
-            
           </form>
         )}
       </div>

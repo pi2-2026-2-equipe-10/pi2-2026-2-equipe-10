@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -140,9 +141,19 @@ public class FuncionarioController {
         }
 
         String nome = ((String) nomeObj).trim();
+        if (nome.length() > 150) {
+            throw new ApiException(400, "O campo 'nome' pode ter no máximo 150 caracteres.");
+        }
+        if (funcionarios.existeOutroComMesmoNome(nome, null)) {
+            throw new ApiException(409, "Já existe um colaborador cadastrado com este nome.");
+        }
+
         String senha = (String) senhaObj;
+        if (senha.length() < 6) {
+            throw new ApiException(400, "A senha deve possuir pelo menos 6 caracteres.");
+        }
         String perfil = resolverPerfil(perfilObj, "FUNCIONARIO");
-        boolean ativo = ativoObj == null || Boolean.TRUE.equals(ativoObj);
+        boolean ativo = validarBooleanoOpcional(ativoObj, true, "ativo");
 
         BigDecimal custoHoraPadrao = "ADMINISTRADOR".equals(perfil)
                 ? new BigDecimal("20.00")
@@ -167,7 +178,9 @@ public class FuncionarioController {
             @ApiResponse(responseCode = "403", description = "Acesso negado: exige perfil ADMINISTRADOR"),
             @ApiResponse(responseCode = "404", description = "Funcionário não encontrado")
     })
-    public Funcionario atualizar(@PathVariable String id, @RequestBody(required = false) Map<String, Object> corpo) {
+    public Funcionario atualizar(@PathVariable String id,
+                                 @RequestBody(required = false) Map<String, Object> corpo,
+                                 HttpServletRequest request) {
         Double idNum = Validacao.numeroPositivo(id);
         if (idNum == null || idNum != Math.floor(idNum)) {
             throw new ApiException(400, "O id informado na URL é inválido.");
@@ -187,27 +200,64 @@ public class FuncionarioController {
         }
 
         String nome = ((String) nomeObj).trim();
+        if (nome.length() > 150) {
+            throw new ApiException(400, "O campo 'nome' pode ter no máximo 150 caracteres.");
+        }
+        if (funcionarios.existeOutroComMesmoNome(nome, existente.id())) {
+            throw new ApiException(409, "Já existe outro colaborador cadastrado com este nome.");
+        }
+
         String perfil = resolverPerfil(perfilObj, existente.perfil());
-        boolean ativo = ativoObj == null ? existente.ativo() : Boolean.TRUE.equals(ativoObj);
+        boolean ativo = validarBooleanoOpcional(ativoObj, existente.ativo(), "ativo");
+
+        Integer authId = request != null ? (Integer) request.getAttribute("funcionarioId") : null;
+        if (authId != null && authId.intValue() == existente.id()) {
+            if (!ativo) {
+                throw new ApiException(409, "Você não pode desativar o próprio usuário administrador.");
+            }
+            if (!"ADMINISTRADOR".equalsIgnoreCase(perfil)) {
+                throw new ApiException(409, "Você não pode remover o próprio perfil de administrador.");
+            }
+        }
+
+        boolean eraAdminAtivo = existente.ativo() && "ADMINISTRADOR".equalsIgnoreCase(existente.perfil());
+        boolean continuaAdminAtivo = ativo && "ADMINISTRADOR".equalsIgnoreCase(perfil);
+        if (eraAdminAtivo && !continuaAdminAtivo && funcionarios.contarAdminsAtivos() <= 1) {
+            throw new ApiException(409, "Não é possível desativar ou rebaixar o último administrador ativo do sistema.");
+        }
 
         BigDecimal custoAtual = existente.custoHora() != null
                 ? BigDecimal.valueOf(existente.custoHora()).setScale(2, RoundingMode.HALF_UP)
                 : new BigDecimal("15.00");
         BigDecimal custoHora = validarCustoHoraOpcional(custoHoraObj, custoAtual);
 
-        funcionarios.atualizar(existente.id(), nome, ativo, perfil, custoHora);
-
         if (senhaObj != null) {
             if (!(senhaObj instanceof String senhaStr)) {
                 throw new ApiException(400, "O campo 'senha' deve ser um texto.");
             }
-            if (!senhaStr.isBlank()) {
-                funcionarios.atualizarSenha(existente.id(), ENCODER.encode(senhaStr));
+            if (!senhaStr.isBlank() && senhaStr.length() < 6) {
+                throw new ApiException(400, "A nova senha deve possuir pelo menos 6 caracteres.");
             }
+        }
+
+        funcionarios.atualizar(existente.id(), nome, ativo, perfil, custoHora);
+
+        if (senhaObj instanceof String senhaStr && !senhaStr.isBlank()) {
+            funcionarios.atualizarSenha(existente.id(), ENCODER.encode(senhaStr));
         }
 
         return funcionarios.buscarPorId(existente.id())
                 .orElseThrow(() -> new ApiException(500, "Funcionário atualizado, mas não encontrado em seguida."));
+    }
+
+    private static boolean validarBooleanoOpcional(Object valor, boolean padrao, String campo) {
+        if (valor == null) {
+            return padrao;
+        }
+        if (valor instanceof Boolean b) {
+            return b;
+        }
+        throw new ApiException(400, "O campo '" + campo + "' deve ser booleano (true ou false).");
     }
 
     private String resolverPerfil(Object perfilObj, String padrao) {

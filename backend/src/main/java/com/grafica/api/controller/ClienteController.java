@@ -9,17 +9,21 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/clientes")
 @Tag(name = "Clientes", description = "Gestão de cadastro e consulta de clientes (RF003)")
 public class ClienteController {
+
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     private final JdbcClient jdbc;
 
@@ -94,8 +98,13 @@ public class ClienteController {
 
         String nomeLimpo = ((String) nome).trim();
         String telLimpo = textoOpcional(telefone);
-        String emailLimpo = textoOpcional(email);
+        String emailLimpo = validarENormalizarEmail(email);
         String obsLimpa = textoOpcional(observacoes);
+        validarTamanhos(nomeLimpo, telLimpo, emailLimpo);
+
+        if (emailLimpo != null && emailJaExiste(emailLimpo, null)) {
+            throw new ApiException(409, "Já existe um cliente com este e-mail.");
+        }
 
         int novoId = jdbc.sql("""
                 INSERT INTO cliente (nome, telefone, email, observacoes)
@@ -133,8 +142,13 @@ public class ClienteController {
 
         String nomeLimpo = ((String) nome).trim();
         String telLimpo = textoOpcional(telefone);
-        String emailLimpo = textoOpcional(email);
+        String emailLimpo = validarENormalizarEmail(email);
         String obsLimpa = textoOpcional(observacoes);
+        validarTamanhos(nomeLimpo, telLimpo, emailLimpo);
+
+        if (emailLimpo != null && emailJaExiste(emailLimpo, existente.id())) {
+            throw new ApiException(409, "Já existe um cliente com este e-mail.");
+        }
 
         jdbc.sql("""
                 UPDATE cliente
@@ -151,8 +165,45 @@ public class ClienteController {
         return new Cliente(existente.id(), nomeLimpo, telLimpo, emailLimpo, obsLimpa);
     }
 
+    private static String validarENormalizarEmail(Object email) {
+        String limpo = textoOpcional(email);
+        if (limpo == null) return null;
+        String normalizado = limpo.toLowerCase();
+        if (!EMAIL_PATTERN.matcher(normalizado).matches()) {
+            throw new ApiException(400, "O campo 'email' informado não possui um formato válido.");
+        }
+        return normalizado;
+    }
+
+    private static void validarTamanhos(String nome, String telefone, String email) {
+        if (nome.length() > 150) {
+            throw new ApiException(400, "O campo 'nome' pode ter no máximo 150 caracteres.");
+        }
+        if (telefone != null && telefone.length() > 20) {
+            throw new ApiException(400, "O campo 'telefone' pode ter no máximo 20 caracteres.");
+        }
+        if (email != null && email.length() > 150) {
+            throw new ApiException(400, "O campo 'email' pode ter no máximo 150 caracteres.");
+        }
+    }
+
+    private boolean emailJaExiste(String emailLower, Integer ignorarId) {
+        if (ignorarId == null) {
+            return jdbc.sql("SELECT COUNT(*) FROM cliente WHERE LOWER(email) = :email")
+                    .param("email", emailLower)
+                    .query(Integer.class)
+                    .single() > 0;
+        }
+        return jdbc.sql("SELECT COUNT(*) FROM cliente WHERE LOWER(email) = :email AND id <> :id")
+                .param("email", emailLower)
+                .param("id", ignorarId)
+                .query(Integer.class)
+                .single() > 0;
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     @Operation(summary = "Excluir cliente (RF003)", description = "Exclui um cliente pelo ID, desde que não possua orçamentos vinculados.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Cliente excluído com sucesso"),
