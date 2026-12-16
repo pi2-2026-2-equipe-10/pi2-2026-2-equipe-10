@@ -12,7 +12,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
     <div className="auth-layout">
       {/* Left Sidebar - Branding (Figma Image 2) */}
       <div className="auth-sidebar">
-        <h1 className="auth-sidebar-title" style={{ fontSize: '2rem', fontWeight: 700, color: '#334155' }}>
+        <h1 className="auth-sidebar-title" style={{ fontSize: '2rem', fontWeight: 700, color: '#FFFFFF', textShadow: '0 2px 10px rgba(15, 23, 42, 0.18)' }}>
           Gestão simples para ideias que ganham forma.
         </h1>
         <div style={{ display: 'flex', width: '120px', height: '5px', marginTop: '1.5rem', borderRadius: '2px', overflow: 'hidden' }}>

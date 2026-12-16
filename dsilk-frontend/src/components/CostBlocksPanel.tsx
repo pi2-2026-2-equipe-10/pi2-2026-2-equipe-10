@@ -756,7 +756,7 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                 />
               </div>
               <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                {api4BlocosAtiva ? 'Cálculo sincronizado via API' : 'Cálculo em tempo real (contrato Issue #99)'}
+                {api4BlocosAtiva ? 'Cálculo sincronizado com o servidor' : 'Cálculo em tempo real'}
               </span>
             </div>
 

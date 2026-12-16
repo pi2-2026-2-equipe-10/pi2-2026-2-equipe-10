@@ -21,7 +21,12 @@ import { getUser, clearSession } from '../services/storage';
 import { Logo } from './Logo';
 import { authService } from '../services/authService';
 import { clienteService, Cliente } from '../services/clienteService';
-import { orcamentoService, Orcamento } from '../services/orcamentoService';
+import {
+  orcamentoService,
+  Orcamento,
+  STATUS_ORCAMENTO_META,
+  resolverStatusOrcamento,
+} from '../services/orcamentoService';
 import { getApiErrorMessage } from '../types/api';
 
 interface DashboardLayoutProps {
@@ -68,24 +73,31 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [searchLoaded, setSearchLoaded] = useState(false);
   const [clientesBusca, setClientesBusca] = useState<Cliente[]>([]);
   const [orcamentosBusca, setOrcamentosBusca] = useState<Orcamento[]>([]);
+  const searchLastFetchRef = useRef<number>(0);
+  const searchFailedRef = useRef<boolean>(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
-  const carregarDadosBuscaGlobal = async () => {
-    if (searchLoaded || searchLoading) return;
+  const carregarDadosBuscaGlobal = async (forcar = false) => {
+    if (searchLoading) return;
+    const agora = Date.now();
+    // Evita loop de requisições em caso de erro ou re-fetches excessivos durante digitação (cache 30s)
+    if (!forcar && (searchFailedRef.current || agora - searchLastFetchRef.current < 30000)) {
+      return;
+    }
     try {
       setSearchLoading(true);
+      searchFailedRef.current = false;
       const [clis, orcs] = await Promise.all([
         clienteService.listar(),
         orcamentoService.listar(),
       ]);
       setClientesBusca(clis);
       setOrcamentosBusca(orcs);
-      setSearchLoaded(true);
+      searchLastFetchRef.current = Date.now();
     } catch {
-      // Silencioso no dropdown de busca rápida
+      searchFailedRef.current = true;
     } finally {
       setSearchLoading(false);
     }
@@ -107,6 +119,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
   }, []);
 
   const termoLimpo = searchQuery.trim().toLowerCase();
+  const termoIdSemHash = termoLimpo.replace(/^#+/, '').trim();
 
   const clientesFiltrados = termoLimpo
     ? clientesBusca
@@ -123,9 +136,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
     ? orcamentosBusca
         .filter(
           (o) =>
-            String(o.id).includes(termoLimpo.replace('#', '')) ||
+            (termoIdSemHash.length > 0 && String(o.id).includes(termoIdSemHash)) ||
+            (o.numero && o.numero.toLowerCase().includes(termoLimpo)) ||
             (o.cliente?.nome && o.cliente.nome.toLowerCase().includes(termoLimpo)) ||
-            (o.servico?.nome && o.servico.nome.toLowerCase().includes(termoLimpo))
+            (o.servico?.nome && o.servico.nome.toLowerCase().includes(termoLimpo)) ||
+            (o.itens || []).some((it) => it.descricao?.toLowerCase().includes(termoLimpo))
         )
         .slice(0, 4)
     : [];
@@ -144,13 +159,32 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
   const [salvandoColaborador, setSalvandoColaborador] = useState(false);
   const [modalErro, setModalErro] = useState<string | null>(null);
   const [modalSucesso, setModalSucesso] = useState<string | null>(null);
+  const modalTimerRef = useRef<number | null>(null);
+
+  const fecharModalColaborador = () => {
+    if (salvandoColaborador) return;
+    setModalOpen(false);
+    setNovoNome('');
+    setNovaSenha('');
+    setNovoPerfil('FUNCIONARIO');
+    setModalErro(null);
+    setModalSucesso(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (modalTimerRef.current) {
+        window.clearTimeout(modalTimerRef.current);
+      }
+    };
+  }, []);
 
   // Acessibilidade: fechamento de modais e drawer mobile via tecla Escape
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (supportModalOpen) setSupportModalOpen(false);
-        if (modalOpen && !salvandoColaborador) setModalOpen(false);
+        if (modalOpen && !salvandoColaborador) fecharModalColaborador();
         if (mobileMenuOpen) setMobileMenuOpen(false);
       }
     };
@@ -167,8 +201,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
       setModalErro('Informe o nome completo do colaborador.');
       return;
     }
-    if (!novaSenha.trim()) {
-      setModalErro('Informe a senha de acesso.');
+    if (novaSenha.trim().length < 6) {
+      setModalErro('A senha de acesso deve possuir pelo menos 6 caracteres.');
       return;
     }
 
@@ -184,10 +218,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
       setNovoNome('');
       setNovaSenha('');
       setNovoPerfil('FUNCIONARIO');
-      setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('dsilk:employees-updated'));
+      modalTimerRef.current = window.setTimeout(() => {
         setModalOpen(false);
         setModalSucesso(null);
-      }, 1500);
+      }, 1400);
     } catch (err) {
       setModalErro(getApiErrorMessage(err, 'Erro ao cadastrar funcionário.'));
     } finally {
@@ -212,7 +247,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
 
   const handleLogout = () => {
     clearSession();
-    navigate('/');
+    navigate('/login');
   };
 
   return (
@@ -258,7 +293,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
               value={searchQuery}
               onFocus={() => {
                 setSearchOpen(true);
-                carregarDadosBuscaGlobal();
+                carregarDadosBuscaGlobal(true);
               }}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -434,20 +469,29 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
                                   #{orc.id} — {orc.cliente?.nome || 'Sem cliente'}
                                 </div>
                                 <div style={{ fontSize: '0.73rem', color: '#64748B' }}>
-                                  {orc.servico?.nome || 'Serviço'}
+                                  {orc.servico?.nome || orc.itens?.[0]?.descricao || 'Serviço'}
                                 </div>
                               </div>
                             </div>
-                            <span
-                              style={{
-                                fontSize: '0.7rem',
-                                fontWeight: 600,
-                                color: orc.rascunho ? '#B45309' : '#15803D',
-                                flexShrink: 0,
-                              }}
-                            >
-                              {orc.rascunho ? 'Rascunho' : 'Registrado'}
-                            </span>
+                            {(() => {
+                              const st = resolverStatusOrcamento(orc);
+                              const meta = STATUS_ORCAMENTO_META[st];
+                              return (
+                                <span
+                                  style={{
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    color: meta.corTexto,
+                                    backgroundColor: meta.corFundo,
+                                    padding: '0.15rem 0.45rem',
+                                    borderRadius: '999px',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {meta.rotulo}
+                                </span>
+                              );
+                            })()}
                           </button>
                         ))}
                       </div>
@@ -462,13 +506,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
           {isAdmin && (
             <button
               type="button"
-              className="btn-outline-figma"
+              className="btn-outline-figma header-add-employee-btn"
               onClick={() => {
+                setNovoNome('');
+                setNovaSenha('');
+                setNovoPerfil('FUNCIONARIO');
                 setModalErro(null);
                 setModalSucesso(null);
                 setModalOpen(true);
               }}
-              title="Gerenciar funcionários (Acesso de Administrador)"
+              title="Cadastrar novo colaborador"
               style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem', gap: '0.35rem' }}
             >
               <UserPlus size={15} />
@@ -482,7 +529,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
             </div>
             <div className="user-info-text">
               <span className="user-info-name">{userName}</span>
-              <span className={`user-info-role ${isAdmin ? 'text-cyan-600 font-semibold' : ''}`}>
+              <span
+                className="user-info-role"
+                style={isAdmin ? { color: '#0284C7', fontWeight: 600 } : undefined}
+              >
                 {userRole}
               </span>
             </div>
@@ -644,7 +694,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
             </div>
 
             <p style={{ fontSize: '0.875rem', color: '#475569', lineHeight: 1.5, marginBottom: '1.25rem' }}>
-              Precisa de auxílio com fichas técnicas de serigrafia, insumos ou permissões de acesso? Entre em contato pelos canais abaixo:
+              Precisa de auxílio com cadastros, fichas técnicas, redefinição de senha ou permissões? Procure o Administrador da Dsilk ou utilize os canais internos da gráfica:
             </p>
 
             <div
@@ -662,13 +712,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.875rem', color: '#0F172A' }}>
                 <Mail size={16} color="#0284C7" />
                 <span>
-                  <strong>E-mail:</strong> contato@dsilk.com.br
+                  <strong>E-mail Dsilk:</strong> deusimardsilk@gmail.com
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.875rem', color: '#0F172A' }}>
                 <Clock size={16} color="#0284C7" />
                 <span>
-                  <strong>Atendimento:</strong> Seg a Sex, 08h às 18h
+                  <strong>Telefone / WhatsApp:</strong> (88) 9.9956-2910
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.875rem', color: '#0F172A' }}>
@@ -728,8 +778,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
               <button
                 type="button"
                 aria-label="Fechar modal de novo colaborador"
-                onClick={() => setModalOpen(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+                onClick={fecharModalColaborador}
+                disabled={salvandoColaborador}
+                style={{ background: 'none', border: 'none', cursor: salvandoColaborador ? 'not-allowed' : 'pointer', color: '#64748B' }}
               >
                 <X size={20} />
               </button>
@@ -820,7 +871,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                  Perfil de Acesso (Matriz de Permissões)
+                  Perfil de Acesso
                 </label>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <Shield size={16} color="#94A3B8" style={{ position: 'absolute', left: '0.85rem' }} />
@@ -845,7 +896,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, acti
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={fecharModalColaborador}
                   disabled={salvandoColaborador}
                   style={{
                     padding: '0.65rem 1.15rem',

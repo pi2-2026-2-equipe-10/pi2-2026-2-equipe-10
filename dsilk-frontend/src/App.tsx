@@ -1,9 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Login } from './pages/Login';
-import { Register } from './pages/Register';
-import { ForgotPassword } from './pages/ForgotPassword';
-import { SendCode } from './pages/SendCode';
-import { ResetPassword } from './pages/ResetPassword';
 import { MaterialsRegistration } from './pages/MaterialsRegistration';
 import { MaterialsList } from './pages/MaterialsList';
 import { ServicesList } from './pages/ServicesList';
@@ -16,25 +12,33 @@ import { ForbiddenPage } from './pages/ForbiddenPage';
 import { EmployeesList } from './pages/EmployeesList';
 import { OperationalCosts } from './pages/OperationalCosts';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { isAuthenticated } from './services/storage';
 
 import './styles/dashboard.css';
+
+function FallbackRedirect() {
+  return <Navigate to={isAuthenticated() ? '/overview' : '/login'} replace />;
+}
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Auth Routes (Públicas) */}
+        {/* Rota Pública de Autenticação (Sistema Interno Dsilk) */}
         <Route path="/" element={<Login />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/send-code" element={<SendCode />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
 
-        {/* Rota Dedicada de Acesso Negado (403 Forbidden - Issue #87 / #90) */}
-        <Route path="/forbidden" element={<ForbiddenPage />} />
+        {/* Rota Protegida de Acesso Restrito (403 Forbidden) */}
+        <Route
+          path="/forbidden"
+          element={
+            <ProtectedRoute>
+              <ForbiddenPage />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Rotas Administrativas Protegidas por RBAC (Redireciona Funcionário para /forbidden) */}
+        {/* Rotas Administrativas Protegidas (Redireciona Funcionário para /forbidden) */}
         <Route
           path="/employees"
           element={
@@ -52,7 +56,7 @@ function App() {
           }
         />
 
-        {/* Rotas Protegidas (Exigem autenticação via ProtectedRoute) */}
+        {/* Rotas Protegidas */}
         <Route
           path="/overview"
           element={
@@ -63,7 +67,7 @@ function App() {
         />
         <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
 
-        {/* Materials Management Routes */}
+        {/* Materiais & Estoque */}
         <Route
           path="/materials"
           element={
@@ -89,7 +93,7 @@ function App() {
           }
         />
 
-        {/* Services & Composition Routes */}
+        {/* Serviços & Composição */}
         <Route
           path="/services"
           element={
@@ -100,7 +104,7 @@ function App() {
         />
         <Route path="/services/new" element={<Navigate to="/services" replace />} />
 
-        {/* Budgets Routes */}
+        {/* Orçamentos */}
         <Route
           path="/budgets"
           element={
@@ -118,7 +122,7 @@ function App() {
           }
         />
 
-        {/* Planning Routes */}
+        {/* Planejamento Semanal */}
         <Route
           path="/planning"
           element={
@@ -128,7 +132,7 @@ function App() {
           }
         />
 
-        {/* Clients Module */}
+        {/* Clientes */}
         <Route
           path="/clients"
           element={
@@ -138,8 +142,8 @@ function App() {
           }
         />
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Fallback para rotas inexistentes */}
+        <Route path="*" element={<FallbackRedirect />} />
       </Routes>
     </BrowserRouter>
   );

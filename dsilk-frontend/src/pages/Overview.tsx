@@ -9,6 +9,7 @@ import {
 } from '../services/orcamentoService';
 import { planejamentoService, DiaPlanejamento } from '../services/planejamentoService';
 import { materialService, Material, resolverStatusEstoque } from '../services/materialService';
+import { obterHojeLocalISO } from '../utils/dateUtils';
 import { getApiErrorMessage } from '../types/api';
 import { 
   FileText, 
@@ -56,7 +57,7 @@ export const Overview: React.FC = () => {
     carregarIndicadores();
   }, [carregarIndicadores]);
 
-  const hojeStr = new Date().toISOString().split('T')[0];
+  const hojeStr = obterHojeLocalISO();
 
   // Métricas reais derivadas do backend considerando o fluxo completo de status (Issue #100)
   const orcamentosRascunho = orcamentos.filter((o) => resolverStatusOrcamento(o) === 'RASCUNHO');
@@ -77,15 +78,6 @@ export const Overview: React.FC = () => {
       return (st === 'APROVADO' || st === 'EM_PRODUCAO' || st === 'FINALIZADO') && valorVendaOrcamento(o) != null;
     })
     .reduce((acc, o) => acc + (valorVendaOrcamento(o) || 0), 0);
-
-  const faturamentoRegistradoTotal = orcamentos
-    .filter((o) => {
-      const st = resolverStatusOrcamento(o);
-      return st !== 'RASCUNHO' && st !== 'CANCELADO' && valorVendaOrcamento(o) != null;
-    })
-    .reduce((acc, o) => acc + (valorVendaOrcamento(o) || 0), 0);
-
-  const faturamentoPrincipal = faturamentoConfirmado > 0 ? faturamentoConfirmado : faturamentoRegistradoTotal;
 
   const valorEmNegociacao = orcamentos
     .filter((o) => {
@@ -129,8 +121,8 @@ export const Overview: React.FC = () => {
     }
   };
 
-  // Prepara barras do gráfico da semana (até 6 dias úteis Seg-Sáb ou todos os dias retornados)
-  const diasGrafico = diasSemana.slice(0, 6);
+  // Exibe todos os 7 dias da semana (Seg a Dom) para bater exatamente com o totalizador
+  const diasGrafico = diasSemana;
   const maiorQtdAtividades = Math.max(
     1,
     ...diasGrafico.map((d) => (d.atividades ? d.atividades.length : 0))
@@ -291,15 +283,13 @@ export const Overview: React.FC = () => {
           onClick={() => navigate('/budgets')}
         >
           <div className="metric-card-top">
-            <span className="metric-card-title">
-              {faturamentoConfirmado > 0 ? 'Faturamento real' : 'Propostas registradas'}
-            </span>
+            <span className="metric-card-title">Faturamento confirmado</span>
             <div className="metric-icon-circle metric-circle-dark">
               <TrendingUp size={16} />
             </div>
           </div>
           <div className="metric-card-value">
-            {loading ? '...' : formatarMoeda(faturamentoPrincipal, true)}
+            {loading ? '...' : formatarMoeda(faturamentoConfirmado, true)}
           </div>
           <div className="metric-card-subtitle">
             <span>

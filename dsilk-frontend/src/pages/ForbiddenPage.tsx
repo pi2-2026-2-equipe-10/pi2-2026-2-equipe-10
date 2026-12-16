@@ -95,8 +95,8 @@ export const ForbiddenPage: React.FC = () => {
             margin: '0 0 1.5rem 0',
           }}
         >
-          Você não possui permissão para acessar esta funcionalidade. Conforme a Matriz de
-          Autorização da Dsilk, esta operação é restrita ao perfil <strong>Administrador</strong>.
+          Você não possui permissão para acessar esta área. Esta funcionalidade é restrita aos{' '}
+          <strong>Administradores</strong> da Dsilk.
         </p>
 
         <div
