@@ -105,6 +105,7 @@ export interface ItemOrcamento {
   quantidade: number;
   valorUnitario: number;
   valorTotal: number;
+  origemPlanilha4Blocos?: boolean;
 }
 
 export interface CustoInternoOrcamento {

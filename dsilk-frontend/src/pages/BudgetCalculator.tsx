@@ -184,6 +184,16 @@ export const BudgetCalculator: React.FC = () => {
     [itensProposta]
   );
 
+  const totalItensBaseComerciais = useMemo(
+    () =>
+      arredondarCentavos(
+        itensProposta
+          .filter((item) => !item.origemPlanilha4Blocos)
+          .reduce((acc, item) => acc + (Number(item.valorTotal) || 0), 0)
+      ),
+    [itensProposta]
+  );
+
   // Carrega todos os catálogos (Clientes, Serviços, Materiais, Recursos Backend 1) e orçamento existente
   useEffect(() => {
     if (duplicandoRef.current) {
@@ -244,9 +254,14 @@ export const BudgetCalculator: React.FC = () => {
           if (orc.margemBase != null) setMargemBaseStr(String(orc.margemBase));
           if (orc.desconto != null) setDescontoStr(String(orc.desconto));
 
-          const itensExistentes = (orc.itens || []).map((it) => ({
+          const custos = orc.custosInternos || [];
+          const temCustosSalvos =
+            custos.length > 0 || (Number(orc.margemBase) || 0) > 0 || (Number(orc.desconto) || 0) > 0;
+          const itensExistentes: ItemOrcamentoUI[] = (orc.itens || []).map((it) => ({
             ...it,
             uid: gerarUid(),
+            // Em orçamentos já registrados com custos nos 4 blocos, itens livres já trazem o valor rateado
+            origemPlanilha4Blocos: !orc.rascunho && temCustosSalvos && !it.servicoId,
           }));
           if (itensExistentes.length > 0) {
             setItensProposta(itensExistentes);
@@ -257,7 +272,6 @@ export const BudgetCalculator: React.FC = () => {
             }
           }
 
-          const custos = orc.custosInternos || [];
           if (custos.length > 0) {
             setLinhasMateriais(custos.filter((c) => c.tipo === 'MATERIAL').map((c) => ({ ...c, uid: gerarUid() })));
             setLinhasPessoal(custos.filter((c) => c.tipo === 'PESSOAL').map((c) => ({ ...c, uid: gerarUid() })));
@@ -442,8 +456,9 @@ export const BudgetCalculator: React.FC = () => {
           desconto,
         });
 
-        // Aplica retorno oficial dos 4 blocos (inclui materiais do Bloco 1, pessoal, equip/fixas e margem)
-        if (!cancelado && resp.valorFinal != null) {
+        // Aplica retorno oficial dos 4 blocos (evita zerar tela caso API responda 0 com dados locais válidos)
+        const apiZerouIndevidamente = resp.valorFinal === 0 && resumo4BlocosLocal.valorFinal > 0;
+        if (!cancelado && resp.valorFinal != null && !apiZerouIndevidamente) {
           const totalMaterialApi = resp.totalMaterial ?? resumo4BlocosLocal.totalMaterial;
           const totalPessoalApi = resp.totalPessoal ?? resumo4BlocosLocal.totalPessoal;
           const totalEquipApi = resp.totalEquipamentosFixas ?? resumo4BlocosLocal.totalEquipamentosFixas;
@@ -510,27 +525,60 @@ export const BudgetCalculator: React.FC = () => {
   };
 
   const handleAplicarValorPlanilhaNosItens = (valorFinal: number) => {
+    const veioDoModoRapido = modoCalculadora === 'RAPIDO';
     setModoCalculadora('COMPLETO');
     setPlanilhaAplicadaNosItens(true);
     setItensProposta((prev) => {
       if (prev.length === 0) {
+        if (veioDoModoRapido && servicoSelecionado && custoCalculadoRapido != null) {
+          const ehMetragem = servicoSelecionado.tipoCalculo === 'METRAGEM';
+          const l = ehMetragem ? parseFloat(largura.replace(',', '.')) || null : null;
+          const a = ehMetragem ? parseFloat(altura.replace(',', '.')) || null : null;
+          const totalCombinado = arredondarCentavos(custoCalculadoRapido + valorFinal);
+          return [
+            {
+              uid: gerarUid(),
+              servicoId: servicoSelecionado.id,
+              codigo: '01',
+              descricao: servicoSelecionado.nome,
+              largura: l,
+              altura: a,
+              quantidade: 1,
+              valorUnitario: totalCombinado,
+              valorTotal: totalCombinado,
+              origemPlanilha4Blocos: false,
+            },
+          ];
+        }
         return [
           {
             uid: gerarUid(),
-            servicoId: servicoId ? Number(servicoId) : null,
+            servicoId: null,
             codigo: '01',
-            descricao: servicoSelecionado?.nome || 'Projeto personalizado Dsilk',
+            descricao: 'Projeto personalizado Dsilk',
             largura: null,
             altura: null,
             quantidade: 1,
             valorUnitario: arredondarCentavos(valorFinal),
             valorTotal: arredondarCentavos(valorFinal),
+            origemPlanilha4Blocos: true,
           },
         ];
       }
       if (prev.length === 1) {
         const unico = prev[0];
         const qtd = unico.quantidade > 0 ? unico.quantidade : 1;
+        if (!unico.servicoId) {
+          const novoTotal = arredondarCentavos(valorFinal);
+          return [
+            {
+              ...unico,
+              valorUnitario: arredondarCentavos(novoTotal / qtd),
+              valorTotal: novoTotal,
+              origemPlanilha4Blocos: true,
+            },
+          ];
+        }
         const novoTotal =
           !planilhaAplicadaNosItens && (Number(unico.valorTotal) || 0) > 0
             ? arredondarCentavos(Number(unico.valorTotal) + valorFinal)
@@ -540,10 +588,24 @@ export const BudgetCalculator: React.FC = () => {
             ...unico,
             valorUnitario: arredondarCentavos(novoTotal / qtd),
             valorTotal: novoTotal,
+            origemPlanilha4Blocos: false,
           },
         ];
       }
-      // Se já houver múltiplos itens, adiciona um item de fechamento ou mantém para edição manual
+      const idxPlanilha = prev.findIndex((i) => i.origemPlanilha4Blocos);
+      if (idxPlanilha >= 0) {
+        return prev.map((it, idx) => {
+          if (idx !== idxPlanilha) return it;
+          const qtd = it.quantidade > 0 ? it.quantidade : 1;
+          const novoTotal = arredondarCentavos(valorFinal);
+          return {
+            ...it,
+            valorUnitario: arredondarCentavos(novoTotal / qtd),
+            valorTotal: novoTotal,
+          };
+        });
+      }
+      // Se já houver múltiplos itens, adiciona um item dedicado da Planilha Interna
       return [
         ...prev,
         {
@@ -556,20 +618,26 @@ export const BudgetCalculator: React.FC = () => {
           quantidade: 1,
           valorUnitario: arredondarCentavos(valorFinal),
           valorTotal: arredondarCentavos(valorFinal),
+          origemPlanilha4Blocos: true,
         },
       ];
     });
   };
 
-  // Valor exibido no card principal de resumo (sempre soma itens comerciais + planilha de 4 blocos sem duplicar)
+  // Valor exibido no card principal de resumo (sempre soma itens base + planilha de 4 blocos sem duplicar)
   const valorTotalExibido: number | null = useMemo(() => {
     if (modoCalculadora === 'COMPLETO') {
-      if (planilhaAplicadaNosItens && totalItensComerciais > 0) {
+      const temItemCatalogoUnicoAplicado =
+        planilhaAplicadaNosItens &&
+        itensProposta.length === 1 &&
+        Boolean(itensProposta[0].servicoId) &&
+        totalItensComerciais > 0;
+      if (temItemCatalogoUnicoAplicado) {
         return totalItensComerciais;
       }
       if (itensProposta.length > 0 || temDados4Blocos) {
         return arredondarCentavos(
-          totalItensComerciais + (temDados4Blocos ? resumo4BlocosEfetivo.valorFinal : 0)
+          totalItensBaseComerciais + (temDados4Blocos ? resumo4BlocosEfetivo.valorFinal : 0)
         );
       }
       return null;
@@ -581,8 +649,9 @@ export const BudgetCalculator: React.FC = () => {
   }, [
     modoCalculadora,
     planilhaAplicadaNosItens,
-    itensProposta.length,
+    itensProposta,
     totalItensComerciais,
+    totalItensBaseComerciais,
     temDados4Blocos,
     resumo4BlocosEfetivo.valorFinal,
     custoCalculadoRapido,
@@ -622,11 +691,11 @@ export const BudgetCalculator: React.FC = () => {
       const largNumRapido = ehMetragemRapido ? parseFloat(largura.replace(',', '.')) : null;
       const altNumRapido = ehMetragemRapido ? parseFloat(altura.replace(',', '.')) : null;
 
-      // Retrocompatibilidade: se estiver no modo completo, vincula servicoId do 1º item (ou serviço selecionado)
+      // Em Modo Completo, só vincula servicoId se algum item comercial realmente possuir serviço de catálogo
       const primeiroServicoItem = itensProposta.find((i) => i.servicoId)?.servicoId ?? null;
       const servicoIdFinal =
         modoCalculadora === 'COMPLETO'
-          ? primeiroServicoItem ?? (servicoId ? Number(servicoId) : null)
+          ? primeiroServicoItem
           : servicoId
           ? Number(servicoId)
           : null;
@@ -698,7 +767,17 @@ export const BudgetCalculator: React.FC = () => {
       const itensPayload =
         modoCalculadora === 'COMPLETO' && itensProposta.length > 0
           ? itensProposta.map(
-              ({ servicoId: sId, codigo, descricao, largura: l, altura: a, quantidade, valorUnitario, valorTotal }) => ({
+              ({
+                servicoId: sId,
+                codigo,
+                descricao,
+                largura: l,
+                altura: a,
+                quantidade,
+                valorUnitario,
+                valorTotal,
+                origemPlanilha4Blocos,
+              }) => ({
                 servicoId: sId ?? null,
                 codigo: codigo?.trim() || undefined,
                 descricao: descricao.trim(),
@@ -707,6 +786,7 @@ export const BudgetCalculator: React.FC = () => {
                 quantidade,
                 valorUnitario,
                 valorTotal,
+                ...(origemPlanilha4Blocos ? { origemPlanilha4Blocos: true } : {}),
               })
             )
           : undefined;
@@ -959,36 +1039,38 @@ export const BudgetCalculator: React.FC = () => {
         </div>
       )}
 
-      {/* Alternador de Modo: Rápido vs Proposta Completa (4 Blocos / Múltiplos Itens) */}
-      <div className="toggle-group" style={{ marginBottom: '1.35rem', alignItems: 'center' }}>
-        <button
-          type="button"
-          className={`toggle-pill ${modoCalculadora === 'RAPIDO' ? 'active' : ''}`}
-          onClick={() => setModoCalculadora('RAPIDO')}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
-        >
-          <Zap size={15} />
-          Modo Rápido (Serviço Único)
-        </button>
-        <button
-          type="button"
-          className={`toggle-pill ${modoCalculadora === 'COMPLETO' ? 'active' : ''}`}
-          onClick={() => {
-            setModoCalculadora('COMPLETO');
-            setPlanilhaExpandida(true);
-          }}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
-        >
-          <FileSpreadsheet size={15} />
-          Proposta Completa (Múltiplos Itens + 4 Blocos)
-        </button>
-        <HelpTooltip
-          titulo="Quando usar Modo Rápido ou Proposta Completa?"
-          descricao="Use o Modo Rápido para calcular um único serviço do catálogo por m² ou ficha técnica. Use a Proposta Completa para orçamentos com vários itens/módulos e composição interna de custos em 4 blocos."
-          formula="Modo Rápido: 1 serviço automático  |  Completo: Múltiplos Itens + Planilha 4 Blocos"
-          exemplo="Banner avulso → Modo Rápido. Fachada completa com ACM + adesivos + instalação → Proposta Completa."
-        />
-      </div>
+      {/* Alternador de Modo: Rápido vs Proposta Completa (oculto em visualização somente leitura) */}
+      {!somenteLeitura && (
+        <div className="toggle-group" style={{ marginBottom: '1.35rem', alignItems: 'center' }}>
+          <button
+            type="button"
+            className={`toggle-pill ${modoCalculadora === 'RAPIDO' ? 'active' : ''}`}
+            onClick={() => setModoCalculadora('RAPIDO')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+          >
+            <Zap size={15} />
+            Modo Rápido (Serviço Único)
+          </button>
+          <button
+            type="button"
+            className={`toggle-pill ${modoCalculadora === 'COMPLETO' ? 'active' : ''}`}
+            onClick={() => {
+              setModoCalculadora('COMPLETO');
+              setPlanilhaExpandida(true);
+            }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+          >
+            <FileSpreadsheet size={15} />
+            Proposta Completa (Múltiplos Itens + 4 Blocos)
+          </button>
+          <HelpTooltip
+            titulo="Quando usar Modo Rápido ou Proposta Completa?"
+            descricao="Use o Modo Rápido para calcular um único serviço do catálogo por m² ou ficha técnica. Use a Proposta Completa para orçamentos com vários itens/módulos e composição interna de custos em 4 blocos."
+            formula="Modo Rápido: 1 serviço automático  |  Completo: Múltiplos Itens + Planilha 4 Blocos"
+            exemplo="Banner avulso → Modo Rápido. Fachada completa com ACM + adesivos + instalação → Proposta Completa."
+          />
+        </div>
+      )}
 
       {sucesso && (
         <div
@@ -1113,14 +1195,16 @@ export const BudgetCalculator: React.FC = () => {
                         <button
                           key={srv.id}
                           type="button"
-                          onClick={() => setServicoId(srv.id)}
+                          disabled={somenteLeitura}
+                          onClick={() => !somenteLeitura && setServicoId(srv.id)}
                           style={{
                             textAlign: 'left',
                             padding: '0.9rem 1rem',
                             borderRadius: '10px',
                             border: ativo ? '2px solid #009FE3' : '1px solid #E2E8F0',
                             backgroundColor: ativo ? '#F0F9FF' : '#FFFFFF',
-                            cursor: 'pointer',
+                            cursor: somenteLeitura ? 'default' : 'pointer',
+                            opacity: somenteLeitura && !ativo ? 0.55 : 1,
                             transition: 'all 0.15s ease',
                             display: 'flex',
                             flexDirection: 'column',
@@ -1216,7 +1300,7 @@ export const BudgetCalculator: React.FC = () => {
                       </div>
                     </div>
 
-                    {servicoSelecionado && (
+                    {servicoSelecionado && !somenteLeitura && (
                       <button
                         type="button"
                         className="btn-outline-figma"
@@ -1264,38 +1348,40 @@ export const BudgetCalculator: React.FC = () => {
                         )}
                       </div>
 
-                      <div>
-                        <span style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748B', marginBottom: '0.45rem', textTransform: 'uppercase' }}>
-                          Tamanhos frequentes (clique para preencher):
-                        </span>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                          {MEDIDAS_RAPIDAS.map((m) => {
-                            const selecionado = largura === m.largura && altura === m.altura;
-                            return (
-                              <button
-                                key={m.rotulo}
-                                type="button"
-                                onClick={() => {
-                                  setLargura(m.largura);
-                                  setAltura(m.altura);
-                                }}
-                                style={{
-                                  padding: '0.4rem 0.75rem',
-                                  borderRadius: '999px',
-                                  fontSize: '0.78rem',
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                  border: selecionado ? '1.5px solid #009FE3' : '1px solid #CBD5E1',
-                                  backgroundColor: selecionado ? '#E0F2FE' : '#FFFFFF',
-                                  color: selecionado ? '#0284C7' : '#334155',
-                                }}
-                              >
-                                {m.rotulo}
-                              </button>
-                            );
-                          })}
+                      {!somenteLeitura && (
+                        <div>
+                          <span style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748B', marginBottom: '0.45rem', textTransform: 'uppercase' }}>
+                            Tamanhos frequentes (clique para preencher):
+                          </span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                            {MEDIDAS_RAPIDAS.map((m) => {
+                              const selecionado = largura === m.largura && altura === m.altura;
+                              return (
+                                <button
+                                  key={m.rotulo}
+                                  type="button"
+                                  onClick={() => {
+                                    setLargura(m.largura);
+                                    setAltura(m.altura);
+                                  }}
+                                  style={{
+                                    padding: '0.4rem 0.75rem',
+                                    borderRadius: '999px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    border: selecionado ? '1.5px solid #009FE3' : '1px solid #CBD5E1',
+                                    backgroundColor: selecionado ? '#E0F2FE' : '#FFFFFF',
+                                    color: selecionado ? '#0284C7' : '#334155',
+                                  }}
+                                >
+                                  {m.rotulo}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                       <div className="dimensions-input-grid">
                         <div>
@@ -1308,7 +1394,8 @@ export const BudgetCalculator: React.FC = () => {
                             min="0.01"
                             placeholder="Ex: 2.0"
                             className="header-search"
-                            style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
+                            disabled={somenteLeitura}
+                            style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
                             value={largura}
                             onChange={(e) => setLargura(e.target.value)}
                           />
@@ -1324,7 +1411,8 @@ export const BudgetCalculator: React.FC = () => {
                             min="0.01"
                             placeholder="Ex: 1.5"
                             className="header-search"
-                            style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
+                            disabled={somenteLeitura}
+                            style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF', fontSize: '1rem', fontWeight: 600 }}
                             value={altura}
                             onChange={(e) => setAltura(e.target.value)}
                           />
@@ -1432,6 +1520,7 @@ export const BudgetCalculator: React.FC = () => {
                 itens={itensProposta}
                 servicosCatalogo={servicos}
                 onChangeItens={setItensProposta}
+                somenteLeitura={somenteLeitura}
               />
             )}
 
@@ -1459,6 +1548,7 @@ export const BudgetCalculator: React.FC = () => {
               onChangeMargemBase={setMargemBaseStr}
               onChangeDesconto={setDescontoStr}
               onAplicarValorNosItens={handleAplicarValorPlanilhaNosItens}
+              somenteLeitura={somenteLeitura}
             />
 
             {/* CONDIÇÕES COMERCIAIS DA PROPOSTA */}
@@ -1481,7 +1571,8 @@ export const BudgetCalculator: React.FC = () => {
                   <input
                     type="text"
                     className="header-search"
-                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    disabled={somenteLeitura}
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF' }}
                     value={numeroProposta}
                     onChange={(e) => setNumeroProposta(e.target.value)}
                     placeholder="Ex: 2911/1 (ou automático)"
@@ -1524,7 +1615,8 @@ export const BudgetCalculator: React.FC = () => {
                   <input
                     type="date"
                     className="header-search"
-                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    disabled={somenteLeitura}
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF' }}
                     value={validadeAte}
                     onChange={(e) => setValidadeAte(e.target.value)}
                   />
@@ -1537,7 +1629,8 @@ export const BudgetCalculator: React.FC = () => {
                   <input
                     type="text"
                     className="header-search"
-                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    disabled={somenteLeitura}
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF' }}
                     value={condicaoPagamento}
                     onChange={(e) => setCondicaoPagamento(e.target.value)}
                     placeholder="Ex: 50% entrada / 50% na entrega"
@@ -1548,7 +1641,8 @@ export const BudgetCalculator: React.FC = () => {
                   <input
                     type="text"
                     className="header-search"
-                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF' }}
+                    disabled={somenteLeitura}
+                    style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF' }}
                     value={prazoEntrega}
                     onChange={(e) => setPrazoEntrega(e.target.value)}
                     placeholder="Ex: 10 dias úteis após aprovação"
@@ -1561,12 +1655,13 @@ export const BudgetCalculator: React.FC = () => {
                 <textarea
                   rows={2}
                   className="header-search"
+                  disabled={somenteLeitura}
                   style={{
                     width: '100%',
                     padding: '0.65rem 0.85rem',
-                    backgroundColor: '#FFFFFF',
+                    backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF',
                     height: 'auto',
-                    resize: 'vertical',
+                    resize: somenteLeitura ? 'none' : 'vertical',
                     fontFamily: 'inherit',
                   }}
                   value={observacoes}
@@ -1598,20 +1693,23 @@ export const BudgetCalculator: React.FC = () => {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  className="btn-outline-figma"
-                  onClick={() => setModalClienteAberto(true)}
-                  style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
-                >
-                  <UserPlus size={15} />
-                  + Cadastrar Novo Cliente
-                </button>
+                {!somenteLeitura && (
+                  <button
+                    type="button"
+                    className="btn-outline-figma"
+                    onClick={() => setModalClienteAberto(true)}
+                    style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
+                  >
+                    <UserPlus size={15} />
+                    + Cadastrar Novo Cliente
+                  </button>
+                )}
               </div>
 
               <select
                 className="header-search"
-                style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', appearance: 'auto', fontSize: '0.92rem' }}
+                disabled={somenteLeitura}
+                style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: somenteLeitura ? '#F8FAFC' : '#FFFFFF', appearance: 'auto', fontSize: '0.92rem' }}
                 value={clienteId}
                 onChange={(e) => setClienteId(e.target.value ? Number(e.target.value) : '')}
               >

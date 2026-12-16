@@ -95,9 +95,10 @@ public class OrcamentoController {
                                   String condicaoPagamento, String prazoEntrega, String observacoes) {}
 
     private record ItemCalc(Integer servicoId, String codigo, String descricao, BigDecimal largura, BigDecimal altura,
-                            BigDecimal quantidade, BigDecimal custo, BigDecimal valorUnitario, BigDecimal valorTotal) {
+                            BigDecimal quantidade, BigDecimal custo, BigDecimal pesoRateio, BigDecimal valorUnitario,
+                            BigDecimal valorTotal) {
         ItemCalc comPrecos(BigDecimal unitario, BigDecimal total) {
-            return new ItemCalc(servicoId, codigo, descricao, largura, altura, quantidade, custo, unitario, total);
+            return new ItemCalc(servicoId, codigo, descricao, largura, altura, quantidade, custo, pesoRateio, unitario, total);
         }
     }
 
@@ -185,7 +186,9 @@ public class OrcamentoController {
 
         List<CalculadoraOrcamento.Linha> materiais = new ArrayList<>();
         for (ItemCalc i : itens) {
-            materiais.add(new CalculadoraOrcamento.Linha(BigDecimal.ONE, i.custo()));
+            if (i.custo().signum() > 0) {
+                materiais.add(new CalculadoraOrcamento.Linha(BigDecimal.ONE, i.custo()));
+            }
         }
         materiais.addAll(linhas(materiaisExtras));
 
@@ -208,15 +211,15 @@ public class OrcamentoController {
         return new Calculo(resumo, itens, custos);
     }
 
-    // Reparte o valor final entre os itens, proporcional ao custo de cada um (ou igualmente se itens tiverem custo zero)
+    // Reparte o valor final entre os itens, proporcional ao peso de cada um (ou igualmente se itens tiverem peso zero)
     private static List<ItemCalc> precificar(List<ItemCalc> itens, BigDecimal valorFinal) {
         if (itens.isEmpty()) {
             return List.of();
         }
-        List<BigDecimal> custos = itens.stream().map(ItemCalc::custo).toList();
-        BigDecimal somaCustos = custos.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        List<BigDecimal> pesos = somaCustos.signum() > 0
-                ? custos
+        List<BigDecimal> pesosInformados = itens.stream().map(ItemCalc::pesoRateio).toList();
+        BigDecimal somaPesos = pesosInformados.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<BigDecimal> pesos = somaPesos.signum() > 0
+                ? pesosInformados
                 : itens.stream().map(i -> BigDecimal.ONE).toList();
 
         List<BigDecimal> precos;
@@ -261,6 +264,9 @@ public class OrcamentoController {
             Object sidObj = m.get("servicoId");
             Integer servicoId = null;
             BigDecimal custo;
+            BigDecimal pesoRateio;
+            BigDecimal vuInicial;
+            BigDecimal vtInicial;
             Double larg = Validacao.numeroPositivo(m.get("largura"));
             Double alt = Validacao.numeroPositivo(m.get("altura"));
             BigDecimal qtd = quantidadeItem(m.get("quantidade"));
@@ -290,6 +296,9 @@ public class OrcamentoController {
                 } else {
                     custo = custoDoServico(servico, larg, alt).multiply(qtd).setScale(2, RoundingMode.HALF_UP);
                 }
+                pesoRateio = custo;
+                vuInicial = custo.divide(qtd, 2, RoundingMode.HALF_UP);
+                vtInicial = custo;
             } else {
                 // Item livre / personalizado (sem serviço de catálogo vinculado)
                 if (descricaoInformada == null) {
@@ -309,10 +318,15 @@ public class OrcamentoController {
                     }
                     vuBd = BigDecimal.valueOf(vu).setScale(2, RoundingMode.HALF_UP);
                 }
-                custo = vuBd.multiply(qtd).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal totalInformado = vuBd.multiply(qtd).setScale(2, RoundingMode.HALF_UP);
+                boolean origemPlanilha = Boolean.TRUE.equals(m.get("origemPlanilha4Blocos"));
+                // Quando o item recebeu o valor diretamente da planilha interna de 4 blocos, não somamos de novo no Bloco 1
+                custo = origemPlanilha ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : totalInformado;
+                pesoRateio = totalInformado;
+                vuInicial = vuBd;
+                vtInicial = totalInformado;
             }
 
-            BigDecimal vuInicial = custo.divide(qtd, 2, RoundingMode.HALF_UP);
             itens.add(new ItemCalc(
                     servicoId,
                     codigo,
@@ -321,8 +335,9 @@ public class OrcamentoController {
                     alt == null ? null : BigDecimal.valueOf(alt).setScale(2, RoundingMode.HALF_UP),
                     qtd,
                     custo,
+                    pesoRateio,
                     vuInicial,
-                    custo));
+                    vtInicial));
         }
         return itens;
     }
@@ -474,6 +489,7 @@ public class OrcamentoController {
                         null,
                         null,
                         BigDecimal.ONE.setScale(3, RoundingMode.HALF_UP),
+                        vf,
                         vf,
                         vf,
                         vf));

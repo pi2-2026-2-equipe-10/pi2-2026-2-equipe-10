@@ -12,6 +12,7 @@ interface BudgetItemsEditorProps {
   itens: ItemOrcamentoUI[];
   servicosCatalogo: Servico[];
   onChangeItens: (itens: ItemOrcamentoUI[]) => void;
+  somenteLeitura?: boolean;
 }
 
 const gerarUid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -33,7 +34,11 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
   itens,
   servicosCatalogo,
   onChangeItens,
+  somenteLeitura = false,
 }) => {
+  const inputStyle: React.CSSProperties = somenteLeitura
+    ? { ...inputCompactStyle, backgroundColor: '#F8FAFC', color: '#475569', cursor: 'default' }
+    : inputCompactStyle;
   const adicionarItem = () => {
     const proximoNum = String(itens.length + 1).padStart(2, '0');
     onChangeItens([
@@ -136,15 +141,17 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn-dark"
-          style={{ padding: '0.45rem 0.9rem', fontSize: '0.82rem' }}
-          onClick={adicionarItem}
-        >
-          <Plus size={15} />
-          Adicionar Item
-        </button>
+        {!somenteLeitura && (
+          <button
+            type="button"
+            className="btn-dark"
+            style={{ padding: '0.45rem 0.9rem', fontSize: '0.82rem' }}
+            onClick={adicionarItem}
+          >
+            <Plus size={15} />
+            Adicionar Item
+          </button>
+        )}
       </div>
 
       {itens.length === 0 ? (
@@ -153,12 +160,16 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
           <div style={{ fontWeight: 600, color: '#0F172A', marginBottom: '0.25rem' }}>
             Nenhum item adicionado à proposta ainda
           </div>
-          <div style={{ fontSize: '0.82rem', marginBottom: '0.85rem' }}>
-            Clique em "+ Adicionar Item" para montar uma proposta com múltiplos produtos/serviços.
+          <div style={{ fontSize: '0.82rem', marginBottom: somenteLeitura ? 0 : '0.85rem' }}>
+            {somenteLeitura
+              ? 'Este orçamento não possui itens comerciais detalhados.'
+              : 'Clique em "+ Adicionar Item" para montar uma proposta com múltiplos produtos/serviços.'}
           </div>
-          <button type="button" className="btn-outline-figma" onClick={adicionarItem}>
-            <Plus size={14} /> Criar Primeiro Item
-          </button>
+          {!somenteLeitura && (
+            <button type="button" className="btn-outline-figma" onClick={adicionarItem}>
+              <Plus size={14} /> Criar Primeiro Item
+            </button>
+          )}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -188,14 +199,16 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                   <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0F172A' }}>
                     Subtotal: {formatarMoeda(item.valorTotal)}
                   </span>
-                  <button
-                    type="button"
-                    className="cost-remove-btn"
-                    title="Remover item da proposta"
-                    onClick={() => removerItem(item.uid)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  {!somenteLeitura && (
+                    <button
+                      type="button"
+                      className="cost-remove-btn"
+                      title="Remover item da proposta"
+                      onClick={() => removerItem(item.uid)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -205,7 +218,8 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                   <label className="cost-field-label">Código</label>
                   <input
                     type="text"
-                    style={inputCompactStyle}
+                    style={inputStyle}
+                    disabled={somenteLeitura}
                     value={item.codigo || ''}
                     onChange={(e) => atualizarItem(item.uid, { codigo: e.target.value })}
                     placeholder="Ex: 01"
@@ -214,7 +228,8 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                 <div>
                   <label className="cost-field-label">Serviço (Opcional)</label>
                   <select
-                    style={inputCompactStyle}
+                    style={inputStyle}
+                    disabled={somenteLeitura}
                     value={item.servicoId ?? ''}
                     onChange={(e) => {
                       const sid = e.target.value ? Number(e.target.value) : null;
@@ -229,6 +244,7 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                         const atualizado: ItemOrcamentoUI = {
                           ...it,
                           servicoId: sid,
+                          origemPlanilha4Blocos: false,
                           descricao: substituirDesc && srv ? srv.nome : it.descricao,
                           largura: novaLarg,
                           altura: novaAlt,
@@ -256,7 +272,8 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                   <label className="cost-field-label">Descrição comercial *</label>
                   <input
                     type="text"
-                    style={inputCompactStyle}
+                    style={inputStyle}
+                    disabled={somenteLeitura}
                     value={item.descricao}
                     onChange={(e) => atualizarItem(item.uid, { descricao: e.target.value })}
                     placeholder="Ex: Fachada em ACM com letra caixa iluminada"
@@ -272,7 +289,8 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     type="number"
                     step="0.01"
                     min="0"
-                    style={inputCompactStyle}
+                    style={inputStyle}
+                    disabled={somenteLeitura}
                     value={item.largura ?? ''}
                     onChange={(e) => {
                       const novaLarg = e.target.value === '' ? null : parseFloat(e.target.value);
@@ -294,7 +312,8 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     type="number"
                     step="0.01"
                     min="0"
-                    style={inputCompactStyle}
+                    style={inputStyle}
+                    disabled={somenteLeitura}
                     value={item.altura ?? ''}
                     onChange={(e) => {
                       const novaAlt = e.target.value === '' ? null : parseFloat(e.target.value);
@@ -316,7 +335,8 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     type="number"
                     step="0.01"
                     min="0.001"
-                    style={inputCompactStyle}
+                    style={inputStyle}
+                    disabled={somenteLeitura}
                     value={item.quantidade}
                     onChange={(e) =>
                       atualizarItem(item.uid, {
@@ -331,11 +351,13 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     type="number"
                     step="0.01"
                     min="0"
-                    style={inputCompactStyle}
+                    style={inputStyle}
+                    disabled={somenteLeitura}
                     value={item.valorUnitario}
                     onChange={(e) =>
                       atualizarItem(item.uid, {
                         valorUnitario: parseFloat(e.target.value) || 0,
+                        origemPlanilha4Blocos: false,
                       })
                     }
                   />

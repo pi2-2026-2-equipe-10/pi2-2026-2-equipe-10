@@ -43,6 +43,7 @@ interface CostBlocksPanelProps {
   onChangeMargemBase: (val: string) => void;
   onChangeDesconto: (val: string) => void;
   onAplicarValorNosItens?: (valorFinal: number) => void;
+  somenteLeitura?: boolean;
 }
 
 const gerarUid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -83,7 +84,11 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
   onChangeMargemBase,
   onChangeDesconto,
   onAplicarValorNosItens,
+  somenteLeitura = false,
 }) => {
+  const inputStyle: React.CSSProperties = somenteLeitura
+    ? { ...inputCompactStyle, backgroundColor: '#F8FAFC', color: '#475569', cursor: 'default' }
+    : inputCompactStyle;
   const atualizarLinha = (
     lista: LinhaCustoUI[],
     setter: (l: LinhaCustoUI[]) => void,
@@ -281,19 +286,23 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                 />
                 <span className="cost-block-subtotal">{formatarMoeda(resumo.totalMaterial)}</span>
               </div>
-              <button
-                type="button"
-                className="btn-outline-figma"
-                style={{ padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
-                onClick={adicionarMaterial}
-              >
-                <Plus size={14} /> Adicionar Material
-              </button>
+              {!somenteLeitura && (
+                <button
+                  type="button"
+                  className="btn-outline-figma"
+                  style={{ padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
+                  onClick={adicionarMaterial}
+                >
+                  <Plus size={14} /> Adicionar Material
+                </button>
+              )}
             </div>
 
             {linhasMateriais.length === 0 ? (
               <div className="cost-block-empty">
-                Nenhum material adicionado neste bloco. Clique em "+ Adicionar Material" para compor o custo de insumos.
+                {somenteLeitura
+                  ? 'Nenhum material adicional lançado neste bloco.'
+                  : 'Nenhum material adicionado neste bloco. Clique em "+ Adicionar Material" para compor o custo de insumos.'}
               </div>
             ) : (
               <div className="cost-block-rows">
@@ -302,7 +311,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                     <div>
                       <label className="cost-field-label">Insumo / Catálogo</label>
                       <select
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.referenciaId ?? ''}
                         onChange={(e) => {
                           const id = e.target.value ? Number(e.target.value) : null;
@@ -326,7 +336,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <label className="cost-field-label">Descrição</label>
                       <input
                         type="text"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.descricao}
                         onChange={(e) =>
                           atualizarLinha(linhasMateriais, onChangeMateriais, linha.uid, {
@@ -342,7 +353,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.01"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.quantidadeHoras}
                         onChange={(e) =>
                           atualizarLinha(linhasMateriais, onChangeMateriais, linha.uid, {
@@ -357,7 +369,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.01"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.valorUnitario}
                         onChange={(e) =>
                           atualizarLinha(linhasMateriais, onChangeMateriais, linha.uid, {
@@ -370,14 +383,16 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <span className="cost-field-label">Subtotal</span>
                       <strong>{formatarMoeda(linha.valorTotal)}</strong>
                     </div>
-                    <button
-                      type="button"
-                      className="cost-remove-btn"
-                      title="Remover material"
-                      onClick={() => removerLinha(linhasMateriais, onChangeMateriais, linha.uid)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {!somenteLeitura && (
+                      <button
+                        type="button"
+                        className="cost-remove-btn"
+                        title="Remover material"
+                        onClick={() => removerLinha(linhasMateriais, onChangeMateriais, linha.uid)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -398,19 +413,23 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                 />
                 <span className="cost-block-subtotal">{formatarMoeda(resumo.totalPessoal)}</span>
               </div>
-              <button
-                type="button"
-                className="btn-outline-figma"
-                style={{ padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
-                onClick={adicionarColaborador}
-              >
-                <Plus size={14} /> Adicionar Colaborador
-              </button>
+              {!somenteLeitura && (
+                <button
+                  type="button"
+                  className="btn-outline-figma"
+                  style={{ padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
+                  onClick={adicionarColaborador}
+                >
+                  <Plus size={14} /> Adicionar Colaborador
+                </button>
+              )}
             </div>
 
             {linhasPessoal.length === 0 ? (
               <div className="cost-block-empty">
-                Nenhuma hora de equipe lançada. Selecione colaboradores e informe as horas trabalhadas × valor/hora.
+                {somenteLeitura
+                  ? 'Nenhuma hora de equipe lançada neste orçamento.'
+                  : 'Nenhuma hora de equipe lançada. Selecione colaboradores e informe as horas trabalhadas × valor/hora.'}
               </div>
             ) : (
               <div className="cost-block-rows">
@@ -419,7 +438,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                     <div>
                       <label className="cost-field-label">Colaborador</label>
                       <select
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.referenciaId ?? ''}
                         onChange={(e) => {
                           const id = e.target.value ? Number(e.target.value) : null;
@@ -443,7 +463,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <label className="cost-field-label">Função / Nome</label>
                       <input
                         type="text"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.descricao}
                         onChange={(e) =>
                           atualizarLinha(linhasPessoal, onChangePessoal, linha.uid, {
@@ -458,7 +479,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.25"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.quantidadeHoras}
                         onChange={(e) =>
                           atualizarLinha(linhasPessoal, onChangePessoal, linha.uid, {
@@ -473,7 +495,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.5"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.valorUnitario}
                         onChange={(e) =>
                           atualizarLinha(linhasPessoal, onChangePessoal, linha.uid, {
@@ -486,14 +509,16 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <span className="cost-field-label">Subtotal</span>
                       <strong>{formatarMoeda(linha.valorTotal)}</strong>
                     </div>
-                    <button
-                      type="button"
-                      className="cost-remove-btn"
-                      title="Remover colaborador"
-                      onClick={() => removerLinha(linhasPessoal, onChangePessoal, linha.uid)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {!somenteLeitura && (
+                      <button
+                        type="button"
+                        className="cost-remove-btn"
+                        title="Remover colaborador"
+                        onClick={() => removerLinha(linhasPessoal, onChangePessoal, linha.uid)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -514,41 +539,43 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                 />
                 <span className="cost-block-subtotal">{formatarMoeda(resumo.totalEquipamentosFixas)}</span>
               </div>
-              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn-outline-figma"
-                  style={{ padding: '0.32rem 0.65rem', fontSize: '0.76rem' }}
-                  onClick={adicionarEquipamento}
-                >
-                  <Plus size={13} /> Equipamento
-                </button>
-                <button
-                  type="button"
-                  className="btn-outline-figma"
-                  style={{ padding: '0.32rem 0.65rem', fontSize: '0.76rem' }}
-                  onClick={adicionarDespesaFixa}
-                >
-                  <Plus size={13} /> Despesa Fixa
-                </button>
-                {despesasFixasCatalogo.length > 0 && (
+              {!somenteLeitura && (
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn-outline-figma"
-                    style={{
-                      padding: '0.32rem 0.65rem',
-                      fontSize: '0.76rem',
-                      borderColor: '#7DD3FC',
-                      color: '#0369A1',
-                      backgroundColor: '#F0F9FF',
-                    }}
-                    onClick={aplicarRateioTodasDespesas}
-                    title="Carrega todas as despesas fixas cadastradas (Energia, Água, Telefone, Aluguel, Contador, Impostos)"
+                    style={{ padding: '0.32rem 0.65rem', fontSize: '0.76rem' }}
+                    onClick={adicionarEquipamento}
                   >
-                    <Sparkles size={13} /> Ratear Todas Desp. Fixas
+                    <Plus size={13} /> Equipamento
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    className="btn-outline-figma"
+                    style={{ padding: '0.32rem 0.65rem', fontSize: '0.76rem' }}
+                    onClick={adicionarDespesaFixa}
+                  >
+                    <Plus size={13} /> Despesa Fixa
+                  </button>
+                  {despesasFixasCatalogo.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-outline-figma"
+                      style={{
+                        padding: '0.32rem 0.65rem',
+                        fontSize: '0.76rem',
+                        borderColor: '#7DD3FC',
+                        color: '#0369A1',
+                        backgroundColor: '#F0F9FF',
+                      }}
+                      onClick={aplicarRateioTodasDespesas}
+                      title="Carrega todas as despesas fixas cadastradas (Energia, Água, Telefone, Aluguel, Contador, Impostos)"
+                    >
+                      <Sparkles size={13} /> Ratear Todas Desp. Fixas
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Sub-lista Equipamentos */}
@@ -557,7 +584,9 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
             </div>
             {linhasEquipamentos.length === 0 ? (
               <div className="cost-block-empty" style={{ marginBottom: '0.85rem' }}>
-                Nenhum equipamento lançado (Computadores, Plotters, Router, Grav. Laser, Serralheria, Saveiro).
+                {somenteLeitura
+                  ? 'Nenhum equipamento lançado neste orçamento.'
+                  : 'Nenhum equipamento lançado (Computadores, Plotters, Router, Grav. Laser, Serralheria, Saveiro).'}
               </div>
             ) : (
               <div className="cost-block-rows" style={{ marginBottom: '0.9rem' }}>
@@ -566,7 +595,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                     <div>
                       <label className="cost-field-label">Máquina / Recurso</label>
                       <select
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.referenciaId ?? ''}
                         onChange={(e) => {
                           const id = e.target.value ? Number(e.target.value) : null;
@@ -590,7 +620,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <label className="cost-field-label">Descrição</label>
                       <input
                         type="text"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.descricao}
                         onChange={(e) =>
                           atualizarLinha(linhasEquipamentos, onChangeEquipamentos, linha.uid, {
@@ -605,7 +636,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.25"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.quantidadeHoras}
                         onChange={(e) =>
                           atualizarLinha(linhasEquipamentos, onChangeEquipamentos, linha.uid, {
@@ -620,7 +652,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.5"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.valorUnitario}
                         onChange={(e) =>
                           atualizarLinha(linhasEquipamentos, onChangeEquipamentos, linha.uid, {
@@ -633,14 +666,16 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <span className="cost-field-label">Subtotal</span>
                       <strong>{formatarMoeda(linha.valorTotal)}</strong>
                     </div>
-                    <button
-                      type="button"
-                      className="cost-remove-btn"
-                      title="Remover equipamento"
-                      onClick={() => removerLinha(linhasEquipamentos, onChangeEquipamentos, linha.uid)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {!somenteLeitura && (
+                      <button
+                        type="button"
+                        className="cost-remove-btn"
+                        title="Remover equipamento"
+                        onClick={() => removerLinha(linhasEquipamentos, onChangeEquipamentos, linha.uid)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -652,7 +687,9 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
             </div>
             {linhasDespesasFixas.length === 0 ? (
               <div className="cost-block-empty">
-                Nenhuma despesa fixa adicionada. Use "+ Despesa Fixa" ou "Ratear Todas Desp. Fixas".
+                {somenteLeitura
+                  ? 'Nenhuma despesa fixa rateada neste orçamento.'
+                  : 'Nenhuma despesa fixa adicionada. Use "+ Despesa Fixa" ou "Ratear Todas Desp. Fixas".'}
               </div>
             ) : (
               <div className="cost-block-rows">
@@ -661,7 +698,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                     <div>
                       <label className="cost-field-label">Despesa Fixa</label>
                       <select
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.referenciaId ?? ''}
                         onChange={(e) => {
                           const id = e.target.value ? Number(e.target.value) : null;
@@ -685,7 +723,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <label className="cost-field-label">Descrição</label>
                       <input
                         type="text"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.descricao}
                         onChange={(e) =>
                           atualizarLinha(linhasDespesasFixas, onChangeDespesasFixas, linha.uid, {
@@ -700,7 +739,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.25"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.quantidadeHoras}
                         onChange={(e) =>
                           atualizarLinha(linhasDespesasFixas, onChangeDespesasFixas, linha.uid, {
@@ -715,7 +755,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                         type="number"
                         step="0.5"
                         min="0"
-                        style={inputCompactStyle}
+                        style={inputStyle}
+                        disabled={somenteLeitura}
                         value={linha.valorUnitario}
                         onChange={(e) =>
                           atualizarLinha(linhasDespesasFixas, onChangeDespesasFixas, linha.uid, {
@@ -728,14 +769,16 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                       <span className="cost-field-label">Subtotal</span>
                       <strong>{formatarMoeda(linha.valorTotal)}</strong>
                     </div>
-                    <button
-                      type="button"
-                      className="cost-remove-btn"
-                      title="Remover despesa fixa"
-                      onClick={() => removerLinha(linhasDespesasFixas, onChangeDespesasFixas, linha.uid)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {!somenteLeitura && (
+                      <button
+                        type="button"
+                        className="cost-remove-btn"
+                        title="Remover despesa fixa"
+                        onClick={() => removerLinha(linhasDespesasFixas, onChangeDespesasFixas, linha.uid)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -767,7 +810,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                   type="number"
                   step="0.01"
                   min="0"
-                  style={inputCompactStyle}
+                  style={inputStyle}
+                  disabled={somenteLeitura}
                   value={margemBaseStr}
                   onChange={(e) => onChangeMargemBase(e.target.value)}
                   placeholder="Ex: 1500.00"
@@ -779,7 +823,8 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
                   type="number"
                   step="0.01"
                   min="0"
-                  style={inputCompactStyle}
+                  style={inputStyle}
+                  disabled={somenteLeitura}
                   value={descontoStr}
                   onChange={(e) => onChangeDesconto(e.target.value)}
                   placeholder="Ex: 200.00"
@@ -830,7 +875,7 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
               </div>
             </div>
 
-            {onAplicarValorNosItens && resumo.valorFinal > 0 && (
+            {!somenteLeitura && onAplicarValorNosItens && resumo.valorFinal > 0 && (
               <div style={{ marginTop: '0.85rem', display: 'flex', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
