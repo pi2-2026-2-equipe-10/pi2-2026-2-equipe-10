@@ -1773,6 +1773,7 @@
     background: #FFFFFF !important;
   }
 
+  #root,
   .dashboard-layout,
   .pdf-modal-toolbar,
   .pdf-modal-feedback {
@@ -1781,6 +1782,7 @@
 
   .pdf-preview-overlay {
     position: static !important;
+    display: block !important;
     background: none !important;
     padding: 0 !important;
     backdrop-filter: none !important;

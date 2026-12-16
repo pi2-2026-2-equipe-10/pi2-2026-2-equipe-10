@@ -74,6 +74,19 @@ export const LISTA_STATUS_ORCAMENTO: StatusOrcamento[] = [
   'CANCELADO',
 ];
 
+export const TRANSICOES_STATUS_PERMITIDAS: Record<StatusOrcamento, StatusOrcamento[]> = {
+  RASCUNHO: [],
+  AGUARDANDO: ['APROVADO', 'CANCELADO'],
+  APROVADO: ['EM_PRODUCAO', 'CANCELADO'],
+  EM_PRODUCAO: ['FINALIZADO', 'CANCELADO'],
+  FINALIZADO: [],
+  CANCELADO: [],
+};
+
+export function statusPermiteEdicao(status: StatusOrcamento): boolean {
+  return status === 'RASCUNHO';
+}
+
 export function resolverStatusOrcamento(orc: Pick<Orcamento, 'status' | 'rascunho'>): StatusOrcamento {
   const bruto = (orc.status || '').toUpperCase().trim();
   if (bruto in STATUS_ORCAMENTO_META) {
@@ -188,8 +201,10 @@ export interface CriarOrcamentoPayload {
   desconto?: number | null;
   custoTotal?: number | null;
   itens?: ItemOrcamento[];
+  materiais?: CustoBlocoPayload[];
   pessoal?: CustoBlocoPayload[];
   equipamentos?: CustoBlocoPayload[];
+  despesasFixas?: CustoBlocoPayload[];
   custosInternos?: CustoInternoOrcamento[];
 }
 
@@ -199,6 +214,8 @@ export interface EmpresaProposta {
   telefone?: string | null;
   email?: string | null;
   endereco?: string | null;
+  responsavel?: string | null;
+  dadosBancarios?: string | null;
 }
 
 export interface PropostaCliente {
@@ -215,7 +232,7 @@ export interface PropostaCliente {
   custoTotal: number;
   total?: number | null;
   cliente?: Cliente | null;
-  servico?: Servico | null;
+  servico?: Servico | string | null;
   largura?: number | null;
   altura?: number | null;
   itens: ItemOrcamento[];
@@ -386,8 +403,15 @@ export const orcamentoService = {
         altura: data.altura ?? null,
         itens: itensNormalizados,
       };
-    } catch {
+    } catch (err) {
+      // Nunca engolir erro 409 (ex: rascunho sem proposta) nem 401/403/404 de negócio
+      const statusHttp = (err as { response?: { status?: number } })?.response?.status;
+      if (statusHttp === 409 || statusHttp === 401 || statusHttp === 403) {
+        throw err;
+      }
+
       const orc = await this.buscarPorId(id);
+      const valorComercial = Number(orc.valorFinal ?? orc.custoTotal ?? 0);
       const itensNorm: ItemOrcamento[] =
         orc.itens && orc.itens.length > 0
           ? orc.itens
@@ -398,8 +422,8 @@ export const orcamentoService = {
                 largura: orc.largura ?? null,
                 altura: orc.altura ?? null,
                 quantidade: 1,
-                valorUnitario: Number(orc.custoTotal ?? 0),
-                valorTotal: Number(orc.custoTotal ?? 0),
+                valorUnitario: valorComercial,
+                valorTotal: valorComercial,
               },
             ];
 
@@ -412,7 +436,8 @@ export const orcamentoService = {
         condicaoPagamento: orc.condicaoPagamento ?? 'Adiantamento de 50% / Saldo na entrega',
         prazoEntrega: orc.prazoEntrega ?? 'A combinar conforme produção',
         observacoes: orc.observacoes ?? null,
-        custoTotal: Number(orc.custoTotal ?? 0),
+        custoTotal: valorComercial,
+        total: valorComercial,
         cliente: orc.cliente ?? null,
         servico: orc.servico ?? null,
         largura: orc.largura ?? null,

@@ -7,7 +7,6 @@ import { ResetPassword } from './pages/ResetPassword';
 import { MaterialsRegistration } from './pages/MaterialsRegistration';
 import { MaterialsList } from './pages/MaterialsList';
 import { ServicesList } from './pages/ServicesList';
-import { ServicesRegistration } from './pages/ServicesRegistration';
 import { BudgetsList } from './pages/BudgetsList';
 import { BudgetCalculator } from './pages/BudgetCalculator';
 import { PlanningWeekly } from './pages/PlanningWeekly';
@@ -99,14 +98,7 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/services/new"
-          element={
-            <ProtectedRoute>
-              <ServicesRegistration />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/services/new" element={<Navigate to="/services" replace />} />
 
         {/* Budgets Routes */}
         <Route

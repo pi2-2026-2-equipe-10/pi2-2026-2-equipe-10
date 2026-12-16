@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Printer,
@@ -50,6 +51,8 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [baixadoComSucesso, setBaixadoComSucesso] = useState(false);
+  const fallbackRef = useRef<PropostaCliente | null>(propostaFallback);
+  fallbackRef.current = propostaFallback;
 
   useEffect(() => {
     if (!aberto) {
@@ -58,13 +61,11 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
       return;
     }
 
-    if (propostaFallback && !orcamentoId) {
-      setProposta(propostaFallback);
+    if (!orcamentoId) {
+      setProposta(fallbackRef.current);
       setLoading(false);
       return;
     }
-
-    if (!orcamentoId) return;
 
     let ativo = true;
     const carregarProposta = async () => {
@@ -75,9 +76,11 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
         if (ativo) setProposta(dados);
       } catch (err) {
         if (ativo) {
-          if (propostaFallback) {
-            setProposta(propostaFallback);
+          const statusHttp = (err as { response?: { status?: number } })?.response?.status;
+          if (statusHttp !== 409 && fallbackRef.current) {
+            setProposta(fallbackRef.current);
           } else {
+            setProposta(null);
             setErro(getApiErrorMessage(err, 'Não foi possível carregar os dados da proposta para PDF.'));
           }
         }
@@ -90,6 +93,12 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
     return () => {
       ativo = false;
     };
+  }, [aberto, orcamentoId]);
+
+  useEffect(() => {
+    if (aberto && !orcamentoId && propostaFallback) {
+      setProposta(propostaFallback);
+    }
   }, [aberto, orcamentoId, propostaFallback]);
 
   useEffect(() => {
@@ -111,18 +120,29 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
     const codigoDoc = (proposta.numero || `orcamento-${proposta.id}`).replace(/[^\w-]+/g, '-');
     document.title = `Orcamento-Dsilk-${codigoDoc}`;
 
+    const restaurarAposImpressao = () => {
+      document.title = tituloOriginal;
+      setBaixadoComSucesso(true);
+    };
+    window.addEventListener('afterprint', restaurarAposImpressao, { once: true });
     window.print();
-    document.title = tituloOriginal;
-
-    setBaixadoComSucesso(true);
+    // Fallback para navegadores que restauram sincronamente sem disparar afterprint
+    setTimeout(() => {
+      document.title = tituloOriginal;
+    }, 1000);
   };
 
   const totalCalculado = proposta
-    ? proposta.custoTotal ||
+    ? Number(proposta.total ?? proposta.custoTotal ?? 0) ||
       proposta.itens.reduce((acc, item) => acc + (Number(item.valorTotal) || 0), 0)
     : 0;
 
-  return (
+  const referenciaServico =
+    typeof proposta?.servico === 'string'
+      ? proposta.servico
+      : proposta?.servico?.nome || 'Serviços de Comunicação Visual';
+
+  const modalContent = (
     <div
       className="pdf-preview-overlay"
       role="dialog"
@@ -284,9 +304,7 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <div className="a4-label">REFERÊNCIA DO SERVIÇO</div>
-                    <div className="a4-service-title">
-                      {proposta.servico?.nome || 'Serviços de Comunicação Visual'}
-                    </div>
+                    <div className="a4-service-title">{referenciaServico}</div>
                   </div>
                 </div>
                 {proposta.cliente?.observacoes && (
@@ -356,8 +374,12 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
               <footer className="a4-footer">
                 <div className="a4-signatures">
                   <div className="a4-sig-line">
-                    <div className="a4-sig-name">Deusimar Ferreira de Carvalho</div>
-                    <span>Responsável / Empresa — CNPJ 04.644.984/0001-02</span>
+                    <div className="a4-sig-name">
+                      {proposta.empresa?.responsavel || 'Deusimar Ferreira de Carvalho'}
+                    </div>
+                    <span>
+                      Responsável / Empresa — CNPJ {proposta.empresa?.cnpj || '04.644.984/0001-02'}
+                    </span>
                   </div>
                   <div className="a4-sig-line">
                     <div className="a4-sig-name">{proposta.cliente?.nome || ' '}</div>
@@ -366,8 +388,9 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
                 </div>
 
                 <div className="a4-bank-details">
-                  Dados bancários: Banco Bradesco; Ag. 997; C/C: 14251-4; PIX: CNPJ 04.644.984/0001-02 — Deusimar
-                  Ferreira de Carvalho Ltda.
+                  Dados bancários:{' '}
+                  {proposta.empresa?.dadosBancarios ||
+                    'Banco Bradesco; Ag. 997; C/C: 14251-4; PIX: CNPJ 04.644.984/0001-02 — Deusimar Ferreira de Carvalho Ltda.'}
                 </div>
               </footer>
             </article>
@@ -376,4 +399,6 @@ export const BudgetPdfPreviewModal: React.FC<BudgetPdfPreviewModalProps> = ({
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 };

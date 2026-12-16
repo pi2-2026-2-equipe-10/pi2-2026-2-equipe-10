@@ -8,6 +8,7 @@ import {
   StatusOrcamento,
   STATUS_ORCAMENTO_META,
   LISTA_STATUS_ORCAMENTO,
+  TRANSICOES_STATUS_PERMITIDAS,
   resolverStatusOrcamento,
 } from '../services/orcamentoService';
 import { BudgetPdfPreviewModal } from '../components/BudgetPdfPreviewModal';
@@ -143,9 +144,9 @@ export const BudgetsList: React.FC = () => {
             <h1 className="page-main-title">Orçamentos</h1>
             <HelpTooltip
               titulo="Fluxo de Status dos Orçamentos"
-              descricao="Cada orçamento pode avançar pelas etapas comerciais e de produção diretamente na tabela. Propostas Aprovadas, Em Produção e Finalizadas compõem o faturamento confirmado na Visão Geral."
-              formula="Rascunho → Aguardando → Aprovado → Em Produção → Finalizado (ou Cancelado)"
-              exemplo="Quando o cliente aprovar a proposta, altere o status para 'Aprovado' ou 'Em Produção' no seletor da linha."
+              descricao="Cada orçamento avança pelas etapas comerciais e de produção seguindo a sequência oficial. Propostas Aprovadas, Em Produção e Finalizadas compõem o faturamento confirmado na Visão Geral."
+              formula="Rascunho (Concluir) → Aguardando → Aprovado → Em Produção → Finalizado (ou Cancelado)"
+              exemplo="Quando o cliente aprovar a proposta em 'Aguardando', altere para 'Aprovado' e depois para 'Em Produção'."
             />
           </div>
           <p className="page-main-subtitle">
@@ -455,58 +456,89 @@ export const BudgetsList: React.FC = () => {
                         )}
                       </td>
                       <td>
-                        <select
-                          aria-label={`Alterar status do orçamento #${orc.id}`}
-                          value={statusAtual}
-                          disabled={atualizandoLinha}
-                          onChange={(e) => handleAlterarStatus(orc, e.target.value as StatusOrcamento)}
-                          style={{
-                            padding: '0.3rem 0.6rem',
-                            borderRadius: '999px',
-                            fontSize: '0.76rem',
-                            fontWeight: 700,
-                            cursor: atualizandoLinha ? 'wait' : 'pointer',
-                            backgroundColor: metaStatus.corFundo,
-                            color: metaStatus.corTexto,
-                            border: `1px solid ${metaStatus.corBorda}`,
-                            outline: 'none',
-                          }}
-                        >
-                          {LISTA_STATUS_ORCAMENTO.map((st) => (
-                            <option
-                              key={st}
-                              value={st}
-                              style={{ backgroundColor: '#FFFFFF', color: '#0F172A', fontWeight: 500 }}
+                        {(() => {
+                          const destinos = TRANSICOES_STATUS_PERMITIDAS[statusAtual] || [];
+                          if (destinos.length === 0) {
+                            return (
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  padding: '0.3rem 0.7rem',
+                                  borderRadius: '999px',
+                                  fontSize: '0.76rem',
+                                  fontWeight: 700,
+                                  backgroundColor: metaStatus.corFundo,
+                                  color: metaStatus.corTexto,
+                                  border: `1px solid ${metaStatus.corBorda}`,
+                                }}
+                                title={
+                                  statusAtual === 'RASCUNHO'
+                                    ? 'Clique em "Concluir" para finalizar este rascunho'
+                                    : 'Status final'
+                                }
+                              >
+                                {metaStatus.rotulo}
+                              </span>
+                            );
+                          }
+                          const opcoesPermitidas: StatusOrcamento[] = [statusAtual, ...destinos];
+                          return (
+                            <select
+                              aria-label={`Alterar status do orçamento #${orc.id}`}
+                              value={statusAtual}
+                              disabled={atualizandoLinha}
+                              onChange={(e) => handleAlterarStatus(orc, e.target.value as StatusOrcamento)}
+                              style={{
+                                padding: '0.3rem 0.6rem',
+                                borderRadius: '999px',
+                                fontSize: '0.76rem',
+                                fontWeight: 700,
+                                cursor: atualizandoLinha ? 'wait' : 'pointer',
+                                backgroundColor: metaStatus.corFundo,
+                                color: metaStatus.corTexto,
+                                border: `1px solid ${metaStatus.corBorda}`,
+                                outline: 'none',
+                              }}
                             >
-                              {STATUS_ORCAMENTO_META[st].rotulo}
-                            </option>
-                          ))}
-                        </select>
+                              {opcoesPermitidas.map((st) => (
+                                <option
+                                  key={st}
+                                  value={st}
+                                  style={{ backgroundColor: '#FFFFFF', color: '#0F172A', fontWeight: 500 }}
+                                >
+                                  {STATUS_ORCAMENTO_META[st].rotulo}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        })()}
                       </td>
                       <td style={{ fontSize: '0.85rem', color: 'var(--text-light)' }}>
                         {formatarData(orc.criadoEm)}
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.8rem' }}>
-                          <button
-                            type="button"
-                            onClick={() => setPdfOrcamentoId(orc.id)}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              color: '#E6007E',
-                              fontSize: '0.85rem',
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.25rem',
-                            }}
-                            title="Pré-visualizar e baixar orçamento em PDF (A4)"
-                          >
-                            <FileText size={14} />
-                            PDF
-                          </button>
+                          {statusAtual !== 'RASCUNHO' && (
+                            <button
+                              type="button"
+                              onClick={() => setPdfOrcamentoId(orc.id)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: '#E6007E',
+                                fontSize: '0.85rem',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                              }}
+                              title="Pré-visualizar e baixar orçamento em PDF (A4)"
+                            >
+                              <FileText size={14} />
+                              PDF
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
@@ -520,7 +552,7 @@ export const BudgetsList: React.FC = () => {
                               textDecoration: 'underline',
                             }}
                           >
-                            {statusAtual === 'RASCUNHO' ? 'Concluir' : 'Editar'}
+                            {statusAtual === 'RASCUNHO' ? 'Concluir' : 'Visualizar'}
                           </button>
                           {(statusAtual === 'RASCUNHO' || statusAtual === 'CANCELADO') && (
                             <ConfirmDeleteAction

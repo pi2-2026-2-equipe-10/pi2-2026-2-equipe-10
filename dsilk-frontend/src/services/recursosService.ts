@@ -103,25 +103,31 @@ export const recursosService = {
   },
 
   /**
-   * Lista colaboradores ativos para composição do Bloco 2 (Pessoal).
-   * Para administradores, usa GET /funcionarios/todos para obter custoHora real;
-   * para funcionários operacionais, faz fallback gracioso para GET /funcionarios.
+   * Lista colaboradores ativos com custoHora real cadastrado no banco para composição do Bloco 2 (Pessoal).
+   * Usa GET /funcionarios/recursos (autenticado para qualquer perfil) com fallback seguro.
    */
   async listarColaboradoresParaOrcamento(): Promise<FuncionarioRecurso[]> {
+    try {
+      const resp = await api.get<FuncionarioRecurso[]>('/funcionarios/recursos');
+      return resp.data.filter((f) => f.ativo !== false);
+    } catch {
+      // Fallback para versões anteriores da API
+    }
+
     const user = getUser();
     if (user?.perfil === 'ADMINISTRADOR') {
       try {
         const resp = await api.get<FuncionarioRecurso[]>('/funcionarios/todos');
         return resp.data.filter((f) => f.ativo !== false);
       } catch {
-        // Fallback para rota pública de ativos caso o endpoint não esteja disponível
+        // Fallback para rota pública de ativos
       }
     }
 
     const resp = await api.get<FuncionarioRecurso[]>('/funcionarios');
     return resp.data.map((f) => ({
       ...f,
-      custoHora: f.custoHora ?? (f.perfil === 'ADMINISTRADOR' ? 20 : 15),
+      custoHora: f.custoHora ?? 0,
     }));
   },
 };

@@ -29,6 +29,8 @@ public class FuncionarioController {
 
     public record FuncionarioResumo(int id, String nome, String perfil) {}
 
+    public record FuncionarioRecurso(int id, String nome, String perfil, Double custoHora) {}
+
     public record FuncionarioCriado(int id, String nome, String perfil, boolean ativo, Double custoHora) {}
 
     public record LoginResposta(String token, FuncionarioResumo funcionario) {}
@@ -50,6 +52,19 @@ public class FuncionarioController {
     public List<FuncionarioResumo> listar() {
         return funcionarios.listarAtivos().stream()
                 .map(f -> new FuncionarioResumo(f.id(), f.nome(), f.perfil()))
+                .toList();
+    }
+
+    // GET /funcionarios/recursos — autenticado (qualquer perfil): colaboradores ativos com custoHora real para o Bloco 2 do orçamento
+    @GetMapping("/funcionarios/recursos")
+    @Operation(summary = "Listar colaboradores ativos com custo/hora para orçamentos", description = "Retorna colaboradores ativos com custoHora cadastrado no banco para composição do Bloco 2 (Pessoal) na calculadora de orçamentos.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Lista retornada com sucesso"),
+            @ApiResponse(responseCode = "401", description = "Não autenticado")
+    })
+    public List<FuncionarioRecurso> listarRecursos() {
+        return funcionarios.listarAtivos().stream()
+                .map(f -> new FuncionarioRecurso(f.id(), f.nome(), f.perfil(), f.custoHora()))
                 .toList();
     }
 

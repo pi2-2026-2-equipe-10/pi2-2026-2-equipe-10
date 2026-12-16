@@ -39,8 +39,11 @@ public class AuthInterceptor implements HandlerInterceptor {
             request.setAttribute("funcionarioPerfil", perfil);
 
             // Verificação de autorização por perfil conforme Matriz de Requisitos / docs/perfis-de-acesso.md:
-            // Apenas o perfil 'ADMINISTRADOR' pode gerenciar funcionários (GET /funcionarios/todos, POST/PUT/DELETE /funcionarios)
-            if (uri.matches("^/funcionarios(/.*)?$")) {
+            // GET /funcionarios/recursos é permitido para qualquer usuário autenticado (cálculo do Bloco 2 no orçamento).
+            // Demais rotas /funcionarios/** exigem perfil ADMINISTRADOR.
+            boolean ehRecursosOrcamento = "GET".equalsIgnoreCase(request.getMethod())
+                    && uri.matches("^/funcionarios/recursos/?$");
+            if (uri.matches("^/funcionarios(/.*)?$") && !ehRecursosOrcamento) {
                 if (!"ADMINISTRADOR".equalsIgnoreCase(perfil)) {
                     throw new ApiException(403, "Acesso negado: seu perfil de usuário não tem permissão para gerenciar funcionários.");
                 }

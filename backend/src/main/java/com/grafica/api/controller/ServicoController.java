@@ -187,8 +187,8 @@ public class ServicoController {
         Integer matId = null;
         if ("METRAGEM".equals(tipo)) {
             Double matNum = Validacao.numeroPositivo(materialId);
-            if (matNum == null) {
-                throw new ApiException(400, "O campo 'materialId' é obrigatório para serviços do tipo METRAGEM.");
+            if (matNum == null || matNum != Math.floor(matNum)) {
+                throw new ApiException(400, "O campo 'materialId' é obrigatório e deve ser um número inteiro maior que zero para serviços do tipo METRAGEM.");
             }
             boolean matExiste = jdbc.sql("SELECT COUNT(*) FROM material WHERE id = :id")
                     .param("id", matNum.intValue())
@@ -216,6 +216,7 @@ public class ServicoController {
     }
 
     @PutMapping("/{id}")
+    @Transactional
     @Operation(summary = "Editar serviço personalizado (RF004)", description = "Atualiza nome, tipo de cálculo e material vinculado de um serviço existente.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Serviço atualizado com sucesso"),
@@ -270,6 +271,16 @@ public class ServicoController {
                 .param("id", existente.id())
                 .update();
 
+        // Ao migrar para METRAGEM, remove composição órfã e tempo/custo de operação para não bloquear exclusão de materiais
+        if ("METRAGEM".equals(tipo)) {
+            jdbc.sql("DELETE FROM item_composicao WHERE servico_id = :id")
+                    .param("id", existente.id())
+                    .update();
+            jdbc.sql("UPDATE servico SET tempo_operacao_horas = NULL, custo_hora_operacao = NULL WHERE id = :id")
+                    .param("id", existente.id())
+                    .update();
+        }
+
         return buscar(String.valueOf(existente.id()));
     }
 
@@ -297,18 +308,34 @@ public class ServicoController {
         Object tempoObj = corpo.get("tempoOperacaoHoras");
         Object custoHoraObj = corpo.get("custoHoraOperacao");
 
+        boolean tempoInformado = tempoObj != null && !(tempoObj instanceof String s && s.isBlank());
+        boolean custoInformado = custoHoraObj != null && !(custoHoraObj instanceof String s && s.isBlank());
+
         BigDecimal tempoDb = null;
         BigDecimal custoHoraDb = null;
 
-        if (tempoObj != null) {
+        if (tempoInformado || custoInformado) {
+            if (!tempoInformado) {
+                throw new ApiException(400, "Informe 'tempoOperacaoHoras' maior que zero quando 'custoHoraOperacao' for preenchido.");
+            }
+            if (!custoInformado) {
+                throw new ApiException(400, "Informe o 'custoHoraOperacao' quando 'tempoOperacaoHoras' for preenchido.");
+            }
             Double tempoNum = Validacao.numeroPositivo(tempoObj);
-            if (tempoNum != null) {
-                tempoDb = BigDecimal.valueOf(tempoNum).setScale(2, RoundingMode.HALF_UP);
-                Double custoHoraNum = Validacao.numeroPositivo(custoHoraObj);
-                if (custoHoraNum == null) {
-                    throw new ApiException(400, "Informe o 'custoHoraOperacao' quando 'tempoOperacaoHoras' for preenchido.");
-                }
-                custoHoraDb = BigDecimal.valueOf(custoHoraNum).setScale(2, RoundingMode.HALF_UP);
+            if (tempoNum == null) {
+                throw new ApiException(400, "O campo 'tempoOperacaoHoras' deve ser um número maior que zero.");
+            }
+            tempoDb = BigDecimal.valueOf(tempoNum).setScale(2, RoundingMode.HALF_UP);
+            if (tempoDb.signum() <= 0) {
+                throw new ApiException(400, "O campo 'tempoOperacaoHoras' mínimo é 0,01.");
+            }
+            Double custoHoraNum = Validacao.numeroPositivo(custoHoraObj);
+            if (custoHoraNum == null) {
+                throw new ApiException(400, "O campo 'custoHoraOperacao' deve ser um número maior que zero.");
+            }
+            custoHoraDb = BigDecimal.valueOf(custoHoraNum).setScale(2, RoundingMode.HALF_UP);
+            if (custoHoraDb.signum() <= 0) {
+                throw new ApiException(400, "O campo 'custoHoraOperacao' mínimo é 0,01.");
             }
         }
 
@@ -370,6 +397,7 @@ public class ServicoController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     @Operation(summary = "Excluir serviço (RF004)", description = "Exclui um serviço (e sua composição técnica), desde que não possua orçamentos vinculados.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Serviço excluído com sucesso"),
