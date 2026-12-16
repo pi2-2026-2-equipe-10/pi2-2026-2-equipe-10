@@ -25,12 +25,20 @@ public record Orcamento(
     String criadoEm,
     Cliente cliente,
     Servico servico,
-    List<ItemOrcamento> itens
+    List<ItemOrcamento> itens,
+    List<CustoOrcamento> custosInternos
 ) {
     public Orcamento comItens(List<ItemOrcamento> novosItens) {
         return new Orcamento(id, numero, clienteId, servicoId, largura, altura, custoTotal,
                 custoMateriais, custoPessoal, custoEquipamentosFixas, margemBase, desconto, valorFinal,
                 rascunho, status, validadeAte, condicaoPagamento, prazoEntrega, observacoes, criadoEm,
-                cliente, servico, novosItens);
+                cliente, servico, novosItens, custosInternos);
+    }
+
+    public Orcamento comDetalhes(List<ItemOrcamento> novosItens, List<CustoOrcamento> novosCustos) {
+        return new Orcamento(id, numero, clienteId, servicoId, largura, altura, custoTotal,
+                custoMateriais, custoPessoal, custoEquipamentosFixas, margemBase, desconto, valorFinal,
+                rascunho, status, validadeAte, condicaoPagamento, prazoEntrega, observacoes, criadoEm,
+                cliente, servico, novosItens, novosCustos);
     }
 }
