@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
+import { ConfirmDeleteAction } from '../components/ConfirmDeleteAction';
 import { recursosService, Equipamento, DespesaFixa } from '../services/recursosService';
 import { getApiErrorMessage } from '../types/api';
 import {
@@ -22,6 +23,8 @@ export const OperationalCosts: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<number | null>(null);
+  const [alternandoId, setAlternandoId] = useState<number | null>(null);
 
   // Modal de Cadastro / Edição
   const [modalAberto, setModalAberto] = useState(false);
@@ -137,11 +140,53 @@ export const OperationalCosts: React.FC = () => {
     }
   };
 
+  const handleAlternarAtivo = async (tipo: TipoRecurso, item: Equipamento | DespesaFixa) => {
+    try {
+      setAlternandoId(item.id);
+      setErro(null);
+      const novoAtivo = item.ativo === false;
+      const payload = { nome: item.nome, custoHora: Number(item.custoHora), ativo: novoAtivo };
+      if (tipo === 'EQUIPAMENTO') {
+        await recursosService.atualizarEquipamento(item.id, payload);
+      } else {
+        await recursosService.atualizarDespesaFixa(item.id, payload);
+      }
+      setSucesso(
+        `${tipo === 'EQUIPAMENTO' ? 'Equipamento' : 'Despesa fixa'} "${item.nome}" ${novoAtivo ? 'reativado(a)' : 'desativado(a)'} com sucesso!`
+      );
+      await carregarRecursos();
+      setTimeout(() => setSucesso(null), 4000);
+    } catch (err) {
+      setErro(getApiErrorMessage(err, 'Erro ao alterar status do recurso operacional.'));
+    } finally {
+      setAlternandoId(null);
+    }
+  };
+
+  const handleExcluir = async (tipo: TipoRecurso, item: Equipamento | DespesaFixa) => {
+    try {
+      setExcluindoId(item.id);
+      setErro(null);
+      if (tipo === 'EQUIPAMENTO') {
+        await recursosService.excluirEquipamento(item.id);
+      } else {
+        await recursosService.excluirDespesaFixa(item.id);
+      }
+      setSucesso(`${tipo === 'EQUIPAMENTO' ? 'Equipamento' : 'Despesa fixa'} "${item.nome}" excluído(a) com sucesso!`);
+      await carregarRecursos();
+      setTimeout(() => setSucesso(null), 4000);
+    } catch (err) {
+      setErro(getApiErrorMessage(err, 'Erro ao excluir recurso operacional.'));
+    } finally {
+      setExcluindoId(null);
+    }
+  };
+
   const formatarMoeda = (valor: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(valor) || 0);
 
   const listaAtual = abaAtiva === 'EQUIPAMENTO' ? equipamentos : despesasFixas;
-  const rotuloSingular = abaAtiva === 'EQUIPAMENTO' ? 'Equipamento' : 'Despesa Fixa';
+  const rotuloModal = modalTipo === 'EQUIPAMENTO' ? 'Equipamento' : 'Despesa Fixa';
 
   return (
     <DashboardLayout activeMenu="Custos Operacionais">
@@ -304,16 +349,38 @@ export const OperationalCosts: React.FC = () => {
                         {item.ativo !== false ? 'Ativo' : 'Inativo'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        className="table-action-link"
-                        onClick={() => abrirModalEdicao(abaAtiva, item)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-                      >
-                        <Edit3 size={14} />
-                        Editar
-                      </button>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.85rem' }}>
+                        <button
+                          type="button"
+                          className="table-action-link"
+                          onClick={() => abrirModalEdicao(abaAtiva, item)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                        >
+                          <Edit3 size={14} />
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAlternarAtivo(abaAtiva, item)}
+                          disabled={alternandoId === item.id}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            color: item.ativo !== false ? '#D97706' : '#16A34A',
+                          }}
+                        >
+                          {item.ativo !== false ? 'Desativar' : 'Reativar'}
+                        </button>
+                        <ConfirmDeleteAction
+                          itemLabel={item.nome}
+                          loading={excluindoId === item.id}
+                          onConfirm={() => handleExcluir(abaAtiva, item)}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -344,7 +411,11 @@ export const OperationalCosts: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.15rem' }}>
               <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#0F172A' }}>
-                {editandoId === null ? `Novo(a) ${rotuloSingular}` : `Editar ${rotuloSingular}`}
+                {editandoId === null
+                  ? modalTipo === 'EQUIPAMENTO'
+                    ? 'Novo Equipamento'
+                    : 'Nova Despesa Fixa'
+                  : `Editar ${rotuloModal}`}
               </h3>
               <button
                 type="button"

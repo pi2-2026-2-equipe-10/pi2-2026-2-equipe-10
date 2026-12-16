@@ -68,10 +68,13 @@ public class EquipamentoController {
         if (!Validacao.textoObrigatorio(nomeObj)) {
             throw new ApiException(400, "O campo 'nome' é obrigatório.");
         }
-        BigDecimal custoDb = validarCustoHora(custoHoraObj);
-        boolean ativo = ativoObj == null || Boolean.TRUE.equals(ativoObj);
-
         String nomeLimpo = ((String) nomeObj).trim();
+        if (nomeLimpo.length() > 150) {
+            throw new ApiException(400, "O campo 'nome' pode ter no máximo 150 caracteres.");
+        }
+        BigDecimal custoDb = validarCustoHora(custoHoraObj);
+        boolean ativo = validarBooleanoOpcional(ativoObj, true);
+
         int novoId = equipamentos.cadastrar(nomeLimpo, custoDb, ativo);
         return new Equipamento(novoId, nomeLimpo, custoDb.doubleValue(), ativo);
     }
@@ -94,12 +97,39 @@ public class EquipamentoController {
         if (!Validacao.textoObrigatorio(nomeObj)) {
             throw new ApiException(400, "O campo 'nome' é obrigatório.");
         }
-        BigDecimal custoDb = validarCustoHora(custoHoraObj);
-        boolean ativo = ativoObj == null ? existente.ativo() : Boolean.TRUE.equals(ativoObj);
-
         String nomeLimpo = ((String) nomeObj).trim();
+        if (nomeLimpo.length() > 150) {
+            throw new ApiException(400, "O campo 'nome' pode ter no máximo 150 caracteres.");
+        }
+        BigDecimal custoDb = validarCustoHora(custoHoraObj);
+        boolean ativo = validarBooleanoOpcional(ativoObj, existente.ativo());
+
         equipamentos.atualizar(existente.id(), nomeLimpo, custoDb, ativo);
         return new Equipamento(existente.id(), nomeLimpo, custoDb.doubleValue(), ativo);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Excluir equipamento", description = "Exclui permanentemente um equipamento cadastrado (exclusivo ADMINISTRADOR).")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Equipamento excluído com sucesso"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "403", description = "Acesso negado: exige perfil ADMINISTRADOR"),
+            @ApiResponse(responseCode = "404", description = "Equipamento não encontrado")
+    })
+    public void excluir(@PathVariable String id) {
+        Equipamento existente = buscar(id);
+        equipamentos.excluir(existente.id());
+    }
+
+    private static boolean validarBooleanoOpcional(Object valor, boolean padrao) {
+        if (valor == null) {
+            return padrao;
+        }
+        if (valor instanceof Boolean b) {
+            return b;
+        }
+        throw new ApiException(400, "O campo 'ativo' deve ser booleano (true ou false).");
     }
 
     private static BigDecimal validarCustoHora(Object valor) {

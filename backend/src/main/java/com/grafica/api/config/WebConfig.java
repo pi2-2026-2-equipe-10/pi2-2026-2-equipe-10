@@ -13,14 +13,17 @@ import java.util.Arrays;
 public class WebConfig implements WebMvcConfigurer {
 
     private final String[] allowedOrigins;
+    private final AuthInterceptor authInterceptor;
 
     public WebConfig(
             @Value("${cors.allowed-origins:${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:8080,http://localhost:80,http://localhost,https://dsilk-frontend.vercel.app}}")
-            String originsCsv) {
+            String originsCsv,
+            AuthInterceptor authInterceptor) {
         this.allowedOrigins = Arrays.stream(originsCsv.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toArray(String[]::new);
+        this.authInterceptor = authInterceptor;
     }
 
     @Override
@@ -28,25 +31,17 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/**")
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD", "PATCH")
-                .allowedHeaders("*")
-                .allowCredentials(true);
+                .allowedHeaders("*");
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new AuthInterceptor())
-                .addPathPatterns(
-                        "/materiais", "/materiais/**",
-                        "/clientes", "/clientes/**",
-                        "/servicos", "/servicos/**",
-                        "/orcamentos", "/orcamentos/**",
-                        "/planejamento", "/planejamento/**",
-                        "/atividades", "/atividades/**",
-                        "/funcionarios", "/funcionarios/**",
-                        "/equipamentos", "/equipamentos/**",
-                        "/despesas-fixas", "/despesas-fixas/**"
-                )
+        // Proteção deny-by-default: todas as rotas exigem autenticação, exceto login e docs Swagger (desabilitado em prod)
+        registry.addInterceptor(authInterceptor)
+                .addPathPatterns("/**")
                 .excludePathPatterns(
+                        "/login",
+                        "/error",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
                         "/swagger-ui.html"

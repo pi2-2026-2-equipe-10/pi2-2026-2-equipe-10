@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { recursosService, FuncionarioRecurso } from '../services/recursosService';
-import { getUser } from '../services/storage';
+import { getUser, setUser } from '../services/storage';
 import { getApiErrorMessage } from '../types/api';
 import {
   Users,
@@ -25,6 +25,7 @@ export const EmployeesList: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [confirmandoDesativarId, setConfirmandoDesativarId] = useState<number | null>(null);
 
   // Modal de Cadastro / Edição
   const [modalAberto, setModalAberto] = useState(false);
@@ -118,6 +119,15 @@ export const EmployeesList: React.FC = () => {
       return;
     }
 
+    if (editandoId === null && senha.trim().length < 6) {
+      setErroModal('A senha inicial deve possuir pelo menos 6 caracteres.');
+      return;
+    }
+    if (editandoId !== null && senha.trim().length > 0 && senha.trim().length < 6) {
+      setErroModal('A nova senha deve possuir pelo menos 6 caracteres.');
+      return;
+    }
+
     try {
       setSalvando(true);
       if (editandoId === null) {
@@ -137,6 +147,13 @@ export const EmployeesList: React.FC = () => {
           custoHora: custoNum,
           ...(senha.trim() ? { senha } : {}),
         });
+        if (usuarioLogado?.id === atualizado.id) {
+          setUser({
+            ...usuarioLogado,
+            nome: atualizado.nome,
+            perfil: atualizado.perfil,
+          });
+        }
         setSucesso(`Colaborador "${atualizado.nome}" atualizado com sucesso!`);
       }
 
@@ -171,6 +188,7 @@ export const EmployeesList: React.FC = () => {
             : 15,
       });
       setSucesso(`Colaborador "${func.nome}" ${novoAtivo ? 'reativado' : 'desativado'} com sucesso!`);
+      setConfirmandoDesativarId(null);
       await carregarFuncionarios();
       setTimeout(() => setSucesso(null), 4000);
     } catch (err) {
@@ -391,20 +409,84 @@ export const EmployeesList: React.FC = () => {
                             <Edit3 size={14} />
                             Editar
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAlternarAtivo(func)}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              fontSize: '0.84rem',
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              color: isAtivo ? '#DC2626' : '#16A34A',
-                            }}
-                          >
-                            {isAtivo ? 'Desativar' : 'Reativar'}
-                          </button>
+                          {isAtivo ? (
+                            confirmandoDesativarId === func.id ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAlternarAtivo(func)}
+                                  style={{
+                                    backgroundColor: '#DC2626',
+                                    color: '#FFFFFF',
+                                    border: 'none',
+                                    borderRadius: '6px',
+                                    padding: '0.2rem 0.55rem',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  Confirmar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmandoDesativarId(null)}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    fontSize: '0.76rem',
+                                    color: '#64748B',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  Cancelar
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (usuarioLogado?.id === func.id) {
+                                    setErro('Você não pode desativar o seu próprio usuário enquanto estiver logado.');
+                                    return;
+                                  }
+                                  setConfirmandoDesativarId(func.id);
+                                }}
+                                disabled={usuarioLogado?.id === func.id}
+                                title={
+                                  usuarioLogado?.id === func.id
+                                    ? 'Não é possível desativar o próprio usuário'
+                                    : 'Desativar colaborador'
+                                }
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  fontSize: '0.84rem',
+                                  fontWeight: 600,
+                                  cursor: usuarioLogado?.id === func.id ? 'not-allowed' : 'pointer',
+                                  opacity: usuarioLogado?.id === func.id ? 0.45 : 1,
+                                  color: '#DC2626',
+                                }}
+                              >
+                                Desativar
+                              </button>
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleAlternarAtivo(func)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                fontSize: '0.84rem',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                color: '#16A34A',
+                              }}
+                            >
+                              Reativar
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -490,7 +572,7 @@ export const EmployeesList: React.FC = () => {
                     style={{ width: '100%', paddingLeft: '0.85rem', backgroundColor: '#FFFFFF', appearance: 'auto' }}
                     value={perfil}
                     onChange={(e) => setPerfil(e.target.value as 'ADMINISTRADOR' | 'FUNCIONARIO')}
-                    disabled={salvando}
+                    disabled={salvando || (editandoId !== null && usuarioLogado?.id === editandoId)}
                   >
                     <option value="FUNCIONARIO">Funcionário</option>
                     <option value="ADMINISTRADOR">Administrador</option>
@@ -532,15 +614,22 @@ export const EmployeesList: React.FC = () => {
               </div>
 
               {editandoId !== null && (
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={ativo}
-                    onChange={(e) => setAtivo(e.target.checked)}
-                    disabled={salvando}
-                  />
-                  Colaborador ativo no sistema
-                </label>
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', fontWeight: 600, cursor: usuarioLogado?.id === editandoId ? 'not-allowed' : 'pointer', opacity: usuarioLogado?.id === editandoId ? 0.65 : 1 }}>
+                    <input
+                      type="checkbox"
+                      checked={ativo}
+                      onChange={(e) => setAtivo(e.target.checked)}
+                      disabled={salvando || usuarioLogado?.id === editandoId}
+                    />
+                    Colaborador ativo no sistema
+                  </label>
+                  {usuarioLogado?.id === editandoId && (
+                    <div style={{ fontSize: '0.75rem', color: '#64748B', marginTop: '0.3rem' }}>
+                      Por segurança, você não pode alterar seu próprio perfil ou desativar a própria conta.
+                    </div>
+                  )}
+                </div>
               )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>

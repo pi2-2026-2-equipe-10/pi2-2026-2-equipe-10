@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { isAuthenticated, getUser } from '../services/storage';
+import { isAuthenticated, getAuthenticatedRole } from '../services/storage';
 
 interface ProtectedRouteProps {
   children: React.ReactElement;
@@ -9,9 +9,8 @@ interface ProtectedRouteProps {
 
 /**
  * Componente Guardião de Rotas (Frontend 1 & Frontend 3 - RBAC):
- * - Redireciona para /login quando o usuário não está autenticado.
- * - Redireciona para /forbidden (403) quando a rota exige perfis específicos (allowedRoles)
- *   e o perfil do usuário autenticado não possui permissão.
+ * - Verifica presença e expiração do token JWT; redireciona para /login se inválido/expirado.
+ * - Lê o perfil diretamente do payload do JWT e redireciona para /forbidden (403) se não autorizado.
  */
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
   const location = useLocation();
@@ -21,8 +20,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
   }
 
   if (allowedRoles && allowedRoles.length > 0) {
-    const user = getUser();
-    const userRole = (user?.perfil || 'FUNCIONARIO').toUpperCase();
+    const userRole = getAuthenticatedRole();
     const hasPermission = allowedRoles.some((role) => role.toUpperCase() === userRole);
 
     if (!hasPermission) {

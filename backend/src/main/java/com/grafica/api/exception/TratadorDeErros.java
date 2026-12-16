@@ -8,6 +8,7 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
@@ -71,6 +72,13 @@ public class TratadorDeErros {
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Map<String, String>> metodoInvalido(HttpRequestMethodNotSupportedException e) {
         return resposta(405, "Método HTTP não permitido para esta rota.");
+    }
+
+    // Parâmetro de query ou path com tipo inválido (ex.: ?apenasAtivos=abc)
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, String>> parametroInvalido(MethodArgumentTypeMismatchException e) {
+        String nome = e.getName() != null ? e.getName() : "parâmetro";
+        return resposta(400, "Valor inválido informado para o parâmetro '" + nome + "'.");
     }
 
     @ExceptionHandler(Exception.class)

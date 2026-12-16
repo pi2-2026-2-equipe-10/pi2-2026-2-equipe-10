@@ -71,4 +71,10 @@ public class DespesaFixaRepository {
                 .update();
         return linhas > 0;
     }
+
+    public boolean excluir(int id) {
+        return jdbc.sql("DELETE FROM despesa_fixa WHERE id = :id")
+                .param("id", id)
+                .update() > 0;
+    }
 }

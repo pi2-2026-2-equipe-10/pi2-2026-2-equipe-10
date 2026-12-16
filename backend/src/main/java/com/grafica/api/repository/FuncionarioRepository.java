@@ -108,4 +108,24 @@ public class FuncionarioRepository {
                 .update();
         return linhas > 0;
     }
+
+    public int contarAdminsAtivos() {
+        return jdbc.sql("SELECT COUNT(*) FROM funcionario WHERE ativo = TRUE AND UPPER(perfil) = 'ADMINISTRADOR'")
+                .query(Integer.class)
+                .single();
+    }
+
+    public boolean existeOutroComMesmoNome(String nome, Integer ignorarId) {
+        if (ignorarId == null) {
+            return jdbc.sql("SELECT COUNT(*) FROM funcionario WHERE LOWER(TRIM(nome)) = LOWER(TRIM(:nome))")
+                    .param("nome", nome)
+                    .query(Integer.class)
+                    .single() > 0;
+        }
+        return jdbc.sql("SELECT COUNT(*) FROM funcionario WHERE LOWER(TRIM(nome)) = LOWER(TRIM(:nome)) AND id <> :id")
+                .param("nome", nome)
+                .param("id", ignorarId)
+                .query(Integer.class)
+                .single() > 0;
+    }
 }

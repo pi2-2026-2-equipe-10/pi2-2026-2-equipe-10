@@ -22,10 +22,20 @@ public final class JwtUtil {
         if (env == null || env.isBlank()) {
             env = System.getProperty("JWT_SECRET");
         }
-        String segredo = (env != null && env.getBytes(StandardCharsets.UTF_8).length >= 32)
-                ? env
-                : SEGREDO_DEV;
-        return Keys.hmacShaKeyFor(segredo.getBytes(StandardCharsets.UTF_8));
+        String profiles = System.getenv("SPRING_PROFILES_ACTIVE");
+        if (profiles == null || profiles.isBlank()) {
+            profiles = System.getProperty("spring.profiles.active", "");
+        }
+        boolean ehProducao = profiles != null && profiles.toLowerCase().contains("prod");
+
+        if (env == null || env.getBytes(StandardCharsets.UTF_8).length < 32) {
+            if (ehProducao) {
+                throw new IllegalStateException(
+                        "JWT_SECRET é obrigatório em produção e deve ter pelo menos 32 bytes.");
+            }
+            return Keys.hmacShaKeyFor(SEGREDO_DEV.getBytes(StandardCharsets.UTF_8));
+        }
+        return Keys.hmacShaKeyFor(env.getBytes(StandardCharsets.UTF_8));
     }
 
     public static String gerar(int id, String nome, String perfil) {

@@ -71,4 +71,10 @@ public class EquipamentoRepository {
                 .update();
         return linhas > 0;
     }
+
+    public boolean excluir(int id) {
+        return jdbc.sql("DELETE FROM equipamento WHERE id = :id")
+                .param("id", id)
+                .update() > 0;
+    }
 }
