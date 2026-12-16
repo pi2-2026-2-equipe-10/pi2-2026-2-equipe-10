@@ -16,6 +16,7 @@ import {
   resolverCorAtividade,
 } from '../services/planejamentoService';
 import { getApiErrorMessage } from '../types/api';
+import { obterHojeLocalISO, adicionarDiasISO } from '../utils/dateUtils';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -89,19 +90,16 @@ export const PlanningWeekly: React.FC = () => {
 
   const navegarSemana = (diasOffset: number) => {
     if (!dataInicio) return;
-    const [ano, mes, dia] = dataInicio.split('-').map(Number);
-    const d = new Date(ano, mes - 1, dia);
-    d.setDate(d.getDate() + diasOffset);
-    const novaDataStr = d.toISOString().split('T')[0];
+    const novaDataStr = adicionarDiasISO(dataInicio, diasOffset);
     carregarSemana(novaDataStr);
   };
 
   const irParaHoje = () => {
-    carregarSemana(new Date().toISOString().split('T')[0]);
+    carregarSemana(obterHojeLocalISO());
   };
 
   const abrirModalCriar = (diaPadrao?: string) => {
-    const hoje = new Date().toISOString().split('T')[0];
+    const hoje = obterHojeLocalISO();
     const diaNaSemanaAtual = diasSemana.find((d) => d.dia === hoje)?.dia;
     setAtividadeEmEdicao(null);
     setTitulo('');
@@ -276,7 +274,7 @@ export const PlanningWeekly: React.FC = () => {
     }
   };
 
-  const hojeStr = new Date().toISOString().split('T')[0];
+  const hojeStr = obterHojeLocalISO();
   const termo = busca.trim().toLowerCase();
 
   const todasAtividadesSemana = diasSemana.flatMap((d) => d.atividades || []);
@@ -615,18 +613,10 @@ export const PlanningWeekly: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#0369A1', fontSize: '0.86rem' }}>
             <Sparkles size={17} style={{ flexShrink: 0 }} />
             <span>
-              Esta semana ainda está livre. Clique em <strong>+ Agendar</strong> em qualquer coluna ou veja a semana de demonstração do sistema.
+              Esta semana ainda está livre. Clique em <strong>+ Agendar</strong> em qualquer coluna para organizar a produção.
             </span>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn-outline-figma"
-              style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}
-              onClick={() => carregarSemana('2026-09-21')}
-            >
-              Ver semana de demonstração (21/09 a 27/09)
-            </button>
             <button
               type="button"
               className="btn-dark"

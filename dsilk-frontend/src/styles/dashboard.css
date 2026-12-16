@@ -1387,8 +1387,13 @@
     display: none;
   }
 
-  .header-logout-btn span {
+  .header-logout-btn span,
+  .header-add-employee-btn span {
     display: none;
+  }
+
+  .header-add-employee-btn {
+    padding: 0.45rem 0.55rem !important;
   }
 
   .dashboard-main {
@@ -1808,4 +1813,56 @@
     box-shadow: none !important;
     padding: 0 !important;
   }
+}
+
+/* =========================================================================
+   Badges utilitários e animação de spinner (Issue #123)
+   ========================================================================= */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.badge-cyan {
+  background-color: #E0F2FE;
+  color: #0369A1;
+  border: 1px solid #BAE6FD;
+}
+
+.badge-magenta {
+  background-color: #FCE7F3;
+  color: #BE185D;
+  border: 1px solid #FBCFE8;
+}
+
+.badge-success {
+  background-color: #DCFCE7;
+  color: #15803D;
+  border: 1px solid #86EFAC;
+}
+
+.badge-draft {
+  background-color: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
 }

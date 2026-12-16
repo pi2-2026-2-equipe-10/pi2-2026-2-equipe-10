@@ -49,8 +49,11 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const message = getApiErrorMessage(error);
 
-    // 401: Sessão expirada ou não autenticado
-    if (status === 401) {
+    // 401: Sessão expirada ou não autenticado (ignora falhas de credenciais no próprio /login)
+    const requestUrl = error.config?.url || '';
+    const isLoginRequest = requestUrl.includes('/login');
+
+    if (status === 401 && !isLoginRequest) {
       clearSession();
       try {
         sessionStorage.setItem('@dsilk:session_message', message);
@@ -58,7 +61,7 @@ api.interceptors.response.use(
         // Ignora erros de storage
       }
 
-      const publicPaths = ['/', '/login', '/register', '/forgot-password', '/send-code', '/reset-password'];
+      const publicPaths = ['/', '/login'];
       if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login?expired=1';
       }

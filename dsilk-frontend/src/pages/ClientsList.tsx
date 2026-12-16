@@ -4,7 +4,12 @@ import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { clienteService, Cliente } from '../services/clienteService';
-import { orcamentoService, Orcamento } from '../services/orcamentoService';
+import {
+  orcamentoService,
+  Orcamento,
+  STATUS_ORCAMENTO_META,
+  resolverStatusOrcamento,
+} from '../services/orcamentoService';
 import { getApiErrorMessage } from '../types/api';
 import { BudgetPdfPreviewModal } from '../components/BudgetPdfPreviewModal';
 import { ConfirmDeleteAction } from '../components/ConfirmDeleteAction';
@@ -55,12 +60,25 @@ export const ClientsList: React.FC = () => {
     try {
       setLoading(true);
       setErro(null);
-      const [listaClientes, listaOrcamentos] = await Promise.all([
+      const [resClientes, resOrcamentos] = await Promise.allSettled([
         clienteService.listar(),
-        orcamentoService.listar().catch(() => [] as Orcamento[]),
+        orcamentoService.listar(),
       ]);
-      setClientes(listaClientes);
-      setOrcamentos(listaOrcamentos);
+      if (resClientes.status === 'rejected') {
+        throw resClientes.reason;
+      }
+      setClientes(resClientes.value);
+      if (resOrcamentos.status === 'fulfilled') {
+        setOrcamentos(resOrcamentos.value);
+      } else {
+        setOrcamentos([]);
+        setErro(
+          getApiErrorMessage(
+            resOrcamentos.reason,
+            'Clientes carregados, mas não foi possível carregar o histórico de orçamentos.'
+          )
+        );
+      }
     } catch (error) {
       setErro(getApiErrorMessage(error, 'Não foi possível carregar a lista de clientes.'));
     } finally {
@@ -99,15 +117,13 @@ export const ClientsList: React.FC = () => {
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
 
   const formatarData = (dataStr: string) => {
-    try {
-      return new Date(dataStr).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      });
-    } catch {
-      return dataStr;
-    }
+    const d = new Date(dataStr);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
   };
 
   const abrirModal = () => {
@@ -236,8 +252,12 @@ export const ClientsList: React.FC = () => {
 
   const orcamentosPerfil = clientePerfil ? obterOrcamentosDoCliente(clientePerfil.id) : [];
   const totalFinanceiroPerfil = orcamentosPerfil
-    .filter((o) => !o.rascunho && o.custoTotal != null)
-    .reduce((acc, o) => acc + (o.custoTotal || 0), 0);
+    .filter((o) => {
+      const st = resolverStatusOrcamento(o);
+      const valor = o.valorFinal ?? o.custoTotal;
+      return st !== 'RASCUNHO' && st !== 'CANCELADO' && valor != null;
+    })
+    .reduce((acc, o) => acc + Number(o.valorFinal ?? o.custoTotal ?? 0), 0);
 
   return (
     <DashboardLayout activeMenu="Clientes">
@@ -724,66 +744,84 @@ export const ClientsList: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {orcamentosPerfil.map((orc) => (
-                      <tr key={orc.id}>
-                        <td style={{ fontWeight: 600, color: '#64748B' }}>#{orc.id}</td>
-                        <td>
-                          {orc.servico?.nome || orc.itens?.[0]?.descricao || 'Não definido'}
-                          {orc.largura && orc.altura ? ` (${orc.largura}m × ${orc.altura}m)` : ''}
-                        </td>
-                        <td style={{ fontWeight: 700, color: '#15803D' }}>
-                          {orc.custoTotal != null ? formatarMoeda(orc.custoTotal) : 'Pendente'}
-                        </td>
-                        <td>
-                          <span className={`badge ${orc.rascunho ? 'badge-draft' : 'badge-success'}`}>
-                            {orc.rascunho ? 'Rascunho' : 'Registrado'}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: '0.8rem', color: '#64748B' }}>
-                          {formatarData(orc.criadoEm)}
-                        </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
-                            <button
-                              type="button"
-                              onClick={() => setPdfOrcamentoId(orc.id)}
+                    {orcamentosPerfil.map((orc) => {
+                      const statusReal = resolverStatusOrcamento(orc);
+                      const metaStatus = STATUS_ORCAMENTO_META[statusReal];
+                      const valorExibido = orc.valorFinal ?? orc.custoTotal;
+                      return (
+                        <tr key={orc.id}>
+                          <td style={{ fontWeight: 600, color: '#64748B' }}>#{orc.id}</td>
+                          <td>
+                            {orc.servico?.nome || orc.itens?.[0]?.descricao || 'Não definido'}
+                            {orc.largura && orc.altura ? ` (${orc.largura}m × ${orc.altura}m)` : ''}
+                          </td>
+                          <td style={{ fontWeight: 700, color: statusReal === 'CANCELADO' ? '#94A3B8' : '#15803D' }}>
+                            {valorExibido != null ? formatarMoeda(Number(valorExibido)) : 'Pendente'}
+                          </td>
+                          <td>
+                            <span
                               style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#E6007E',
-                                fontWeight: 600,
-                                fontSize: '0.825rem',
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.25rem',
+                                display: 'inline-block',
+                                padding: '0.2rem 0.6rem',
+                                borderRadius: '999px',
+                                fontSize: '0.73rem',
+                                fontWeight: 700,
+                                backgroundColor: metaStatus.corFundo,
+                                color: metaStatus.corTexto,
+                                border: `1px solid ${metaStatus.corBorda}`,
                               }}
                             >
-                              <FileText size={13} />
-                              PDF
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#009FE3',
-                                fontWeight: 600,
-                                fontSize: '0.825rem',
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.25rem',
-                              }}
-                            >
-                              Abrir
-                              <ExternalLink size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              {metaStatus.rotulo}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: '0.8rem', color: '#64748B' }}>
+                            {formatarData(orc.criadoEm)}
+                          </td>
+                          <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
+                              {statusReal !== 'RASCUNHO' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPdfOrcamentoId(orc.id)}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    color: '#E6007E',
+                                    fontWeight: 600,
+                                    fontSize: '0.825rem',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.25rem',
+                                  }}
+                                >
+                                  <FileText size={13} />
+                                  PDF
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/budgets/new?id=${orc.id}`)}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  color: '#009FE3',
+                                  fontWeight: 600,
+                                  fontSize: '0.825rem',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.25rem',
+                                }}
+                              >
+                                {statusReal === 'RASCUNHO' ? 'Concluir' : 'Visualizar'}
+                                <ExternalLink size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

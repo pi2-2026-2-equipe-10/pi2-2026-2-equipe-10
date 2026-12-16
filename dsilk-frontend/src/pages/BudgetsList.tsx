@@ -102,12 +102,9 @@ export const BudgetsList: React.FC = () => {
   };
 
   const formatarData = (dataStr: string) => {
-    try {
-      const d = new Date(dataStr);
-      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    } catch {
-      return dataStr;
-    }
+    const d = new Date(dataStr);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   };
 
   const contarPorStatus = (st: StatusOrcamento) =>

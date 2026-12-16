@@ -53,6 +53,9 @@ export const EmployeesList: React.FC = () => {
 
   useEffect(() => {
     carregarFuncionarios();
+    const handleAtualizado = () => carregarFuncionarios();
+    window.addEventListener('dsilk:employees-updated', handleAtualizado);
+    return () => window.removeEventListener('dsilk:employees-updated', handleAtualizado);
   }, [carregarFuncionarios]);
 
   const fecharModal = useCallback(() => {
@@ -224,7 +227,7 @@ export const EmployeesList: React.FC = () => {
         }}
       >
         <div>
-          <div className="category-breadcrumb">ADMINISTRAÇÃO • RBAC</div>
+          <div className="category-breadcrumb">GESTÃO DE EQUIPE</div>
           <h1 className="page-main-title">Equipe</h1>
           <p className="page-main-subtitle">
             Gerencie colaboradores, perfis de acesso, status ativo/inativo e custo-hora de mão de obra.
@@ -361,7 +364,7 @@ export const EmployeesList: React.FC = () => {
                 <tr>
                   <th>Colaborador</th>
                   <th>Perfil de Acesso</th>
-                  <th>Valor-Hora (Bloco 2)</th>
+                  <th>Valor / Hora</th>
                   <th>Status</th>
                   <th style={{ textAlign: 'right' }}>Ações</th>
                 </tr>
