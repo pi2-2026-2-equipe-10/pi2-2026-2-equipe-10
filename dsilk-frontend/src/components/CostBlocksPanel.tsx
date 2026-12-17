@@ -851,6 +851,23 @@ export const CostBlocksPanel: React.FC<CostBlocksPanelProps> = ({
               </div>
             </div>
 
+            {resumo.desconto > resumo.margemBase && (
+              <div
+                style={{
+                  backgroundColor: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#B91C1C',
+                  borderRadius: '8px',
+                  padding: '0.55rem 0.75rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  marginBottom: '0.85rem',
+                }}
+              >
+                Atenção: o desconto ({formatarMoeda(resumo.desconto)}) não pode ser maior que a margem base ({formatarMoeda(resumo.margemBase)}).
+              </div>
+            )}
+
             {/* Resumo consolidado dos 4 blocos */}
             <div className="four-blocks-summary-strip">
               <div>

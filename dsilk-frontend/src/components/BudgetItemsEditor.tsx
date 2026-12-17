@@ -357,6 +357,9 @@ export const BudgetItemsEditor: React.FC<BudgetItemsEditorProps> = ({
                     onChange={(e) =>
                       atualizarItem(item.uid, {
                         valorUnitario: parseFloat(e.target.value) || 0,
+                        // Se o usuário editar manualmente o preço de um serviço do catálogo, desvincula servicoId
+                        // para que o backend preserve exatamente o valor digitado em vez de recalcular pelo catálogo.
+                        servicoId: null,
                         origemPlanilha4Blocos: false,
                       })
                     }

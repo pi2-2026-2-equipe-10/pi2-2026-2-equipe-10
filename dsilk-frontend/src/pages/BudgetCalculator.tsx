@@ -103,6 +103,8 @@ export const BudgetCalculator: React.FC = () => {
   const [margemBaseStr, setMargemBaseStr] = useState<string>('0');
   const [descontoStr, setDescontoStr] = useState<string>('0');
   const [resumo4BlocosApi, setResumo4BlocosApi] = useState<Resumo4Blocos | null>(null);
+  const [resumoSalvoBackend, setResumoSalvoBackend] = useState<Resumo4Blocos | null>(null);
+  const [valorFinalRegistrado, setValorFinalRegistrado] = useState<number | null>(null);
   const [calculando4BlocosApi, setCalculando4BlocosApi] = useState(false);
   const [planilhaAplicadaNosItens, setPlanilhaAplicadaNosItens] = useState(false);
   const ignorarProximoResetPlanilhaRef = useRef(false);
@@ -257,11 +259,24 @@ export const BudgetCalculator: React.FC = () => {
           const custos = orc.custosInternos || [];
           const temCustosSalvos =
             custos.length > 0 || (Number(orc.margemBase) || 0) > 0 || (Number(orc.desconto) || 0) > 0;
+          const totalItensCarregados = arredondarCentavos(
+            (orc.itens || []).reduce((acc, it) => acc + (Number(it.valorTotal) || 0), 0)
+          );
+          const totalCustos4BlocosCarregado = arredondarCentavos(
+            custos.reduce((acc, c) => acc + (Number(c.valorTotal) || 0), 0) +
+              (Number(orc.margemBase) || 0) -
+              (Number(orc.desconto) || 0)
+          );
+          const itensVeemApenas4Blocos =
+            !orc.rascunho &&
+            temCustosSalvos &&
+            Math.abs(totalItensCarregados - totalCustos4BlocosCarregado) < 0.05;
+
           const itensExistentes: ItemOrcamentoUI[] = (orc.itens || []).map((it) => ({
             ...it,
             uid: gerarUid(),
-            // Em orçamentos já registrados com custos nos 4 blocos, itens livres já trazem o valor rateado
-            origemPlanilha4Blocos: !orc.rascunho && temCustosSalvos && !it.servicoId,
+            // Só marca origemPlanilha4Blocos quando os itens livres correspondem exclusivamente à planilha de 4 blocos
+            origemPlanilha4Blocos: itensVeemApenas4Blocos && !it.servicoId,
           }));
           if (itensExistentes.length > 0) {
             setItensProposta(itensExistentes);
@@ -270,6 +285,37 @@ export const BudgetCalculator: React.FC = () => {
               ignorarProximoResetPlanilhaRef.current = true;
               setPlanilhaAplicadaNosItens(true);
             }
+          }
+
+          if (!orc.rascunho && (orc.valorFinal != null || orc.custoTotal != null)) {
+            const vf = arredondarCentavos(Number(orc.valorFinal ?? orc.custoTotal));
+            setValorFinalRegistrado(vf);
+            const matSalvo = arredondarCentavos(Number(orc.custoMateriais ?? 0));
+            const pesSalvo = arredondarCentavos(Number(orc.custoPessoal ?? 0));
+            const equipFixSalvo = arredondarCentavos(Number(orc.custoEquipamentosFixas ?? 0));
+            const margemSalva = arredondarCentavos(Number(orc.margemBase ?? 0));
+            const descSalvo = arredondarCentavos(Number(orc.desconto ?? 0));
+            const eqLinhas = arredondarCentavos(
+              custos.filter((c) => c.tipo === 'EQUIPAMENTO').reduce((acc, c) => acc + (Number(c.valorTotal) || 0), 0)
+            );
+            const dfLinhas = arredondarCentavos(
+              custos.filter((c) => c.tipo === 'DESPESA_FIXA').reduce((acc, c) => acc + (Number(c.valorTotal) || 0), 0)
+            );
+            setResumoSalvoBackend({
+              totalMaterial: matSalvo,
+              totalPessoal: pesSalvo,
+              totalEquipamentos: eqLinhas,
+              totalDespesasFixas: dfLinhas,
+              totalEquipamentosFixas: equipFixSalvo,
+              custoDiretoTotal: arredondarCentavos(matSalvo + pesSalvo + equipFixSalvo),
+              margemBase: margemSalva,
+              desconto: descSalvo,
+              margemLiquida: arredondarCentavos(margemSalva - descSalvo),
+              valorFinal: vf,
+            });
+          } else {
+            setValorFinalRegistrado(null);
+            setResumoSalvoBackend(null);
           }
 
           if (custos.length > 0) {
@@ -284,6 +330,8 @@ export const BudgetCalculator: React.FC = () => {
             setPlanilhaExpandida(true);
           }
         } else {
+          setValorFinalRegistrado(null);
+          setResumoSalvoBackend(null);
           if (clienteIdParam && listaClientes.some((c) => String(c.id) === String(clienteIdParam))) {
             setClienteId(Number(clienteIdParam));
           } else if (listaClientes.length > 0) {
@@ -624,15 +672,15 @@ export const BudgetCalculator: React.FC = () => {
     });
   };
 
-  // Valor exibido no card principal de resumo (sempre soma itens base + planilha de 4 blocos sem duplicar)
+  const somenteLeitura = Boolean(orcamentoIdParam) && !statusPermiteEdicao(statusOrcamento);
+
+  // Valor exibido no card principal de resumo (sempre idêntico ao valorFinal salvo em leitura e sem duplicar na edição)
   const valorTotalExibido: number | null = useMemo(() => {
+    if (somenteLeitura && valorFinalRegistrado != null) {
+      return valorFinalRegistrado;
+    }
     if (modoCalculadora === 'COMPLETO') {
-      const temItemCatalogoUnicoAplicado =
-        planilhaAplicadaNosItens &&
-        itensProposta.length === 1 &&
-        Boolean(itensProposta[0].servicoId) &&
-        totalItensComerciais > 0;
-      if (temItemCatalogoUnicoAplicado) {
+      if (planilhaAplicadaNosItens && totalItensComerciais > 0) {
         return totalItensComerciais;
       }
       if (itensProposta.length > 0 || temDados4Blocos) {
@@ -647,9 +695,11 @@ export const BudgetCalculator: React.FC = () => {
     }
     return custoCalculadoRapido;
   }, [
+    somenteLeitura,
+    valorFinalRegistrado,
     modoCalculadora,
     planilhaAplicadaNosItens,
-    itensProposta,
+    itensProposta.length,
     totalItensComerciais,
     totalItensBaseComerciais,
     temDados4Blocos,
@@ -882,10 +932,10 @@ export const BudgetCalculator: React.FC = () => {
     filtroTipoServico === 'TODOS' ? true : s.tipoCalculo === filtroTipoServico
   );
 
-  const somenteLeitura = Boolean(orcamentoIdParam) && !statusPermiteEdicao(statusOrcamento);
-
   const handleDuplicarComoNovo = () => {
     duplicandoRef.current = true;
+    setValorFinalRegistrado(null);
+    setResumoSalvoBackend(null);
     setNumeroProposta('');
     setStatusOrcamento('AGUARDANDO');
     setErro(null);
@@ -905,8 +955,50 @@ export const BudgetCalculator: React.FC = () => {
   const custoMaoDeObraComposicao =
     (servicoDetalhado?.tempoOperacaoHoras || 0) * (servicoDetalhado?.custoHoraOperacao || 0);
 
-  const propostaFallbackMemo = useMemo<PropostaCliente>(
-    () => ({
+  const propostaFallbackMemo = useMemo<PropostaCliente>(() => {
+    const totalAlvo = valorTotalExibido ?? 0;
+    let itensPreview =
+      modoCalculadora === 'COMPLETO' && itensProposta.length > 0
+        ? itensProposta
+        : [
+            {
+              codigo: servicoSelecionado ? `S${String(servicoSelecionado.id).padStart(2, '0')}` : '01',
+              descricao: servicoSelecionado?.nome || 'Serviço gráfico personalizado',
+              largura: largNum || null,
+              altura: altNum || null,
+              quantidade: 1,
+              valorUnitario: totalAlvo,
+              valorTotal: totalAlvo,
+            },
+          ];
+
+    // Se houver diferença entre a soma dos itens em edição e o total da proposta (ex.: 4 blocos ainda não aplicados),
+    // rateia proporcionalmente exatamente como o backend (RateioVenda) para que os itens do PDF fechem com o TOTAL.
+    if (
+      modoCalculadora === 'COMPLETO' &&
+      itensProposta.length > 0 &&
+      totalAlvo > 0 &&
+      Math.abs(totalItensComerciais - totalAlvo) > 0.009
+    ) {
+      const pesos = itensProposta.map((it) => (Number(it.valorTotal) > 0 ? Number(it.valorTotal) : 1));
+      const somaPesos = pesos.reduce((acc, p) => acc + p, 0);
+      let acumulado = 0;
+      itensPreview = itensProposta.map((it, idx) => {
+        const parte =
+          idx < itensProposta.length - 1
+            ? arredondarCentavos((totalAlvo * pesos[idx]) / somaPesos)
+            : arredondarCentavos(totalAlvo - acumulado);
+        acumulado = arredondarCentavos(acumulado + parte);
+        const qtd = it.quantidade > 0 ? it.quantidade : 1;
+        return {
+          ...it,
+          valorUnitario: arredondarCentavos(parte / qtd),
+          valorTotal: parte,
+        };
+      });
+    }
+
+    return {
       id: orcamentoIdParam ? Number(orcamentoIdParam) : 0,
       numero: numeroProposta.trim() || null,
       status: statusOrcamento,
@@ -915,38 +1007,15 @@ export const BudgetCalculator: React.FC = () => {
       condicaoPagamento: condicaoPagamento.trim() || null,
       prazoEntrega: prazoEntrega.trim() || null,
       observacoes: observacoes.trim() || null,
-      custoTotal: valorTotalExibido ?? 0,
-      total: valorTotalExibido ?? 0,
+      custoTotal: totalAlvo,
+      total: totalAlvo,
       cliente: clienteSelecionado || null,
       servico: servicoSelecionado || null,
       largura: largNum || null,
       altura: altNum || null,
-      itens:
-        modoCalculadora === 'COMPLETO' && itensProposta.length > 0
-          ? itensProposta.length === 1 && totalItensComerciais === 0 && (valorTotalExibido ?? 0) > 0
-            ? [
-                {
-                  ...itensProposta[0],
-                  valorUnitario: arredondarCentavos(
-                    (valorTotalExibido ?? 0) / (itensProposta[0].quantidade || 1)
-                  ),
-                  valorTotal: valorTotalExibido ?? 0,
-                },
-              ]
-            : itensProposta
-          : [
-              {
-                codigo: servicoSelecionado ? `S${String(servicoSelecionado.id).padStart(2, '0')}` : '01',
-                descricao: servicoSelecionado?.nome || 'Serviço gráfico personalizado',
-                largura: largNum || null,
-                altura: altNum || null,
-                quantidade: 1,
-                valorUnitario: valorTotalExibido ?? 0,
-                valorTotal: valorTotalExibido ?? 0,
-              },
-            ],
-    }),
-    [
+      itens: itensPreview,
+    };
+  }, [
       orcamentoIdParam,
       numeroProposta,
       statusOrcamento,
@@ -1538,7 +1607,7 @@ export const BudgetCalculator: React.FC = () => {
               linhasDespesasFixas={linhasDespesasFixas}
               margemBaseStr={margemBaseStr}
               descontoStr={descontoStr}
-              resumo={resumo4BlocosEfetivo}
+              resumo={somenteLeitura && resumoSalvoBackend ? resumoSalvoBackend : resumo4BlocosEfetivo}
               calculandoApi={calculando4BlocosApi}
               api4BlocosAtiva={Boolean(resumo4BlocosApi)}
               onChangeMateriais={setLinhasMateriais}
@@ -1826,32 +1895,35 @@ export const BudgetCalculator: React.FC = () => {
                 </>
               )}
 
-              {temDados4Blocos && (
-                <>
-                  <div className="proposal-divider"></div>
-                  <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#FBBF24', letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
-                    PLANILHA INTERNA (4 BLOCOS)
-                  </div>
-                  <div className="proposal-item-row">
-                    <span style={{ color: '#94A3B8' }}>1. Materiais</span>
-                    <span>{formatarMoeda(resumo4BlocosEfetivo.totalMaterial)}</span>
-                  </div>
-                  <div className="proposal-item-row">
-                    <span style={{ color: '#94A3B8' }}>2. Pessoal</span>
-                    <span>{formatarMoeda(resumo4BlocosEfetivo.totalPessoal)}</span>
-                  </div>
-                  <div className="proposal-item-row">
-                    <span style={{ color: '#94A3B8' }}>3. Equip. + Desp. Fixas</span>
-                    <span>{formatarMoeda(resumo4BlocosEfetivo.totalEquipamentosFixas)}</span>
-                  </div>
-                  <div className="proposal-item-row">
-                    <span style={{ color: '#94A3B8' }}>4. Margem Líquida</span>
-                    <span style={{ color: resumo4BlocosEfetivo.margemLiquida >= 0 ? '#4ADE80' : '#F87171', fontWeight: 600 }}>
-                      {formatarMoeda(resumo4BlocosEfetivo.margemLiquida)}
-                    </span>
-                  </div>
-                </>
-              )}
+              {(temDados4Blocos || (somenteLeitura && resumoSalvoBackend)) && (() => {
+                const resumoCard = somenteLeitura && resumoSalvoBackend ? resumoSalvoBackend : resumo4BlocosEfetivo;
+                return (
+                  <>
+                    <div className="proposal-divider"></div>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#FBBF24', letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
+                      PLANILHA INTERNA (4 BLOCOS)
+                    </div>
+                    <div className="proposal-item-row">
+                      <span style={{ color: '#94A3B8' }}>1. Materiais</span>
+                      <span>{formatarMoeda(resumoCard.totalMaterial)}</span>
+                    </div>
+                    <div className="proposal-item-row">
+                      <span style={{ color: '#94A3B8' }}>2. Pessoal</span>
+                      <span>{formatarMoeda(resumoCard.totalPessoal)}</span>
+                    </div>
+                    <div className="proposal-item-row">
+                      <span style={{ color: '#94A3B8' }}>3. Equip. + Desp. Fixas</span>
+                      <span>{formatarMoeda(resumoCard.totalEquipamentosFixas)}</span>
+                    </div>
+                    <div className="proposal-item-row">
+                      <span style={{ color: '#94A3B8' }}>4. Margem Líquida</span>
+                      <span style={{ color: resumoCard.margemLiquida >= 0 ? '#4ADE80' : '#F87171', fontWeight: 600 }}>
+                        {formatarMoeda(resumoCard.margemLiquida)}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
 
               {(validadeAte || prazoEntrega) && (
                 <>
